@@ -152,13 +152,13 @@ const submitOrder = () => {
                                     <h4 class="font-bold text-sm leading-tight line-clamp-2">{{ item.name }}</h4>
                                     <p class="text-xs text-muted">Qty: {{ item.quantity }}</p>
                                 </div>
-                                <div class="font-bold text-sm whitespace-nowrap text-ink">Ksh {{ (item.price * item.quantity).toLocaleString() }}</div>
+                                <div class="font-bold text-sm whitespace-nowrap text-ink">{{ $currency(item.price * item.quantity) }}</div>
                             </div>
 
                             <div class="pt-5 border-t border-line space-y-3">
                                 <div class="flex justify-between text-muted text-sm">
                                     <span>Subtotal</span>
-                                    <span>Ksh {{ cart.totalPrice.toLocaleString() }}</span>
+                                    <span>{{ $currency(cart.totalPrice) }}</span>
                                 </div>
                                 <div class="flex justify-between text-muted text-sm">
                                     <span>Shipping</span>
@@ -166,7 +166,7 @@ const submitOrder = () => {
                                 </div>
                                 <div class="flex justify-between text-xl font-extrabold pt-3">
                                     <span>Total</span>
-                                    <span class="text-red">Ksh {{ cart.totalPrice.toLocaleString() }}</span>
+                                    <span class="text-red">{{ $currency(cart.totalPrice) }}</span>
                                 </div>
                             </div>
 

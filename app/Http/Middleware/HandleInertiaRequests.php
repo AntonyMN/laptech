@@ -57,6 +57,7 @@ class HandleInertiaRequests extends Middleware
                 'error' => $request->session()->get('error'),
                 'generated_content' => $request->session()->get('generated_content'),
             ],
+            'settings' => fn () => \App\Models\Setting::getPublicSettings(),
         ];
     }
 }

@@ -135,13 +135,17 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     // Orders
     Route::middleware('can:manage orders')->group(function () {
         Route::get('/orders', [AdminController::class, 'orders'])->name('orders.index');
+        Route::get('/orders/{order}', [AdminController::class, 'showOrder'])->name('orders.show');
         Route::patch('/orders/{order}/status', [AdminController::class, 'updateOrderStatus'])->name('orders.update-status');
+        Route::post('/orders/{order}/payments', [AdminController::class, 'recordPayment'])->name('orders.payments.store');
+        Route::delete('/orders/{order}/payments/{payment}', [AdminController::class, 'deletePayment'])->name('orders.payments.destroy');
     });
 
     // Quotes
     Route::middleware('can:manage quotes')->group(function () {
         Route::get('/quotes', [AdminController::class, 'quotes'])->name('quotes.index');
         Route::patch('/quotes/{quote}/status', [AdminController::class, 'updateQuoteStatus'])->name('quotes.update-status');
+        Route::post('/quotes/{quote}/respond', [AdminController::class, 'respondToQuote'])->name('quotes.respond');
     });
 
     // Blog
@@ -170,6 +174,13 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::middleware('can:view audit')->group(function () {
         Route::get('/audit', [AdminController::class, 'audit'])->name('audit.index');
     });
+
+    // Settings
+    Route::middleware('can:manage settings')->group(function () {
+        Route::get('/settings', [AdminController::class, 'settings'])->name('settings.index');
+        Route::post('/settings', [AdminController::class, 'updateSettings'])->name('settings.update');
+        Route::post('/settings/test-gemini', [AdminController::class, 'testGemini'])->name('settings.test-gemini');
+    });
 });
 
 
@@ -178,8 +189,8 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
 
 Route::get('/dashboard', function () {
     return Inertia::render('Dashboard', [
-        'orders' => \App\Models\Order::where('user_id', auth()->id())->latest()->get(),
-        'quotes' => \App\Models\Quote::with('service')->where('user_id', auth()->id())->latest()->get(),
+        'orders' => \App\Models\Order::with('payments')->where('user_id', auth()->id())->latest()->get(),
+        'quotes' => \App\Models\Quote::with(['service', 'respondedBy'])->where('user_id', auth()->id())->latest()->get(),
     ]);
 })->middleware(['auth', 'verified'])->name('dashboard');
 

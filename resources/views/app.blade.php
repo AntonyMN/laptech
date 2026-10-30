@@ -59,7 +59,7 @@
             "@type": "Organization",
             "name": "Laptech",
             "url": "{{ config('app.url') }}",
-            "logo": "{{ asset('images/logo.png') }}",
+            "logo": "{{ asset(ltrim(\App\Models\Setting::get('logo_url', '/images/logo.png'), '/')) }}",
             "description": "Premier gateway to elite hardware and precision technical services in Nairobi, Kenya.",
             "address": {
                 "@type": "PostalAddress",

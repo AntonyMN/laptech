@@ -17,6 +17,10 @@ use App\Services\ProductBulkService;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx as XlsxWriter;
 use Spatie\Permission\Models\Role;
 use Spatie\Activitylog\Models\Activity;
+use App\Models\Payment;
+use App\Models\Setting;
+use Illuminate\Support\Facades\Storage;
+use Carbon\Carbon;
 
 class AdminController extends Controller
 {
@@ -543,18 +547,20 @@ class AdminController extends Controller
         return redirect()->back()->with('success', 'Blog post deleted.');
     }
 
-    // Orders & Quotes
+    // Orders & Payments
     public function orders()
     {
         return Inertia::render('Admin/Orders/Index', [
-            'orders' => Order::latest()->get(),
+            'orders' => Order::with(['payments.recordedBy', 'user'])->latest()->get(),
         ]);
     }
 
-    public function quotes()
+    public function showOrder(Order $order)
     {
-        return Inertia::render('Admin/Quotes/Index', [
-            'quotes' => Quote::with('service')->latest()->get(),
+        $order->load(['payments.recordedBy', 'user']);
+
+        return Inertia::render('Admin/Orders/Show', [
+            'order' => $order,
         ]);
     }
 
@@ -562,14 +568,121 @@ class AdminController extends Controller
     {
         $request->validate(['status' => 'required|string']);
         $order->update(['status' => $request->status]);
+
+        activity('orders')
+            ->causedBy($request->user())
+            ->performedOn($order)
+            ->withProperties(['new_status' => $request->status])
+            ->log("Updated order #{$order->id} status to {$request->status}");
+
         return back()->with('success', 'Order status updated.');
+    }
+
+    public function recordPayment(Request $request, Order $order)
+    {
+        $validated = $request->validate([
+            'amount' => 'required|numeric|min:0.01',
+            'payment_method' => 'required|string|in:mpesa,cash,bank_transfer,card,other',
+            'reference' => 'nullable|string|max:255',
+            'notes' => 'nullable|string|max:1000',
+            'paid_at' => 'nullable|date',
+        ]);
+
+        $payment = $order->payments()->create([
+            'amount' => $validated['amount'],
+            'payment_method' => $validated['payment_method'],
+            'reference' => $validated['reference'] ?? null,
+            'notes' => $validated['notes'] ?? null,
+            'status' => 'completed',
+            'recorded_by' => $request->user()->id,
+            'paid_at' => !empty($validated['paid_at']) ? Carbon::parse($validated['paid_at']) : now(),
+        ]);
+
+        // Auto update order status if fully paid and currently pending
+        if ($order->fresh()->payment_status === 'paid' && $order->status === 'pending') {
+            $order->update(['status' => 'paid']);
+        }
+
+        activity('payments')
+            ->causedBy($request->user())
+            ->performedOn($order)
+            ->withProperties([
+                'payment_id' => $payment->id,
+                'amount' => $payment->amount,
+                'method' => $payment->payment_method,
+                'reference' => $payment->reference,
+            ])
+            ->log("Recorded {$payment->payment_method} payment of {$payment->amount} for order #{$order->id}");
+
+        return back()->with('success', 'Payment recorded successfully.');
+    }
+
+    public function deletePayment(Request $request, Order $order, Payment $payment)
+    {
+        if ($payment->order_id !== $order->id) {
+            abort(404);
+        }
+
+        $amount = $payment->amount;
+        $payment->delete();
+
+        activity('payments')
+            ->causedBy($request->user())
+            ->performedOn($order)
+            ->withProperties(['payment_id' => $payment->id, 'amount' => $amount])
+            ->log("Deleted payment of {$amount} for order #{$order->id}");
+
+        return back()->with('success', 'Payment deleted successfully.');
+    }
+
+    // Quotes
+    public function quotes()
+    {
+        return Inertia::render('Admin/Quotes/Index', [
+            'quotes' => Quote::with(['service', 'respondedBy', 'user'])->latest()->get(),
+        ]);
     }
 
     public function updateQuoteStatus(Request $request, Quote $quote)
     {
         $request->validate(['status' => 'required|string']);
         $quote->update(['status' => $request->status]);
+
+        activity('quotes')
+            ->causedBy($request->user())
+            ->performedOn($quote)
+            ->withProperties(['new_status' => $request->status])
+            ->log("Updated quote #{$quote->id} status to {$request->status}");
+
         return back()->with('success', 'Quote status updated.');
+    }
+
+    public function respondToQuote(Request $request, Quote $quote)
+    {
+        $validated = $request->validate([
+            'response_notes' => 'required|string|max:5000',
+            'estimated_amount' => 'nullable|numeric|min:0',
+            'status' => 'required|string|in:pending,responded,closed',
+        ]);
+
+        $quote->update([
+            'response_notes' => $validated['response_notes'],
+            'estimated_amount' => $validated['estimated_amount'] ?? null,
+            'status' => $validated['status'],
+            'responded_at' => now(),
+            'responded_by' => $request->user()->id,
+        ]);
+
+        activity('quotes')
+            ->causedBy($request->user())
+            ->performedOn($quote)
+            ->withProperties([
+                'status' => $validated['status'],
+                'estimated_amount' => $validated['estimated_amount'] ?? null,
+            ])
+            ->log("Recorded response to quote #{$quote->id} for {$quote->name}");
+
+        return back()->with('success', 'Quote response recorded successfully.');
     }
 
     // Users & Roles (RBAC)
@@ -652,5 +765,87 @@ class AdminController extends Controller
         return Inertia::render('Admin/Audit/Index', [
             'activities' => $activities,
         ]);
+    }
+
+    // Settings
+    public function settings()
+    {
+        $currencies = [
+            ['code' => 'KES', 'name' => 'Kenyan Shilling', 'symbol' => 'KSh', 'locale' => 'en-KE'],
+            ['code' => 'USD', 'name' => 'US Dollar', 'symbol' => '$', 'locale' => 'en-US'],
+            ['code' => 'EUR', 'name' => 'Euro', 'symbol' => '€', 'locale' => 'de-DE'],
+            ['code' => 'GBP', 'name' => 'British Pound', 'symbol' => '£', 'locale' => 'en-GB'],
+            ['code' => 'TZS', 'name' => 'Tanzanian Shilling', 'symbol' => 'TSh', 'locale' => 'sw-TZ'],
+            ['code' => 'UGX', 'name' => 'Ugandan Shilling', 'symbol' => 'USh', 'locale' => 'en-UG'],
+            ['code' => 'ZAR', 'name' => 'South African Rand', 'symbol' => 'R', 'locale' => 'en-ZA'],
+            ['code' => 'CAD', 'name' => 'Canadian Dollar', 'symbol' => 'CA$', 'locale' => 'en-CA'],
+            ['code' => 'AUD', 'name' => 'Australian Dollar', 'symbol' => 'AU$', 'locale' => 'en-AU'],
+        ];
+
+        $geminiModels = [
+            ['id' => 'gemini-2.0-flash', 'name' => 'Gemini 2.0 Flash', 'description' => 'Next generation multimodal workhorse with low latency (Recommended)', 'is_recommended' => true],
+            ['id' => 'gemini-1.5-flash', 'name' => 'Gemini 1.5 Flash', 'description' => 'Fast, lightweight and cost-efficient for high frequency tasks', 'is_recommended' => false],
+            ['id' => 'gemini-1.5-pro', 'name' => 'Gemini 1.5 Pro', 'description' => 'Advanced reasoning, long context window and complex tasks', 'is_recommended' => false],
+            ['id' => 'gemini-2.5-flash', 'name' => 'Gemini 2.5 Flash', 'description' => 'Latest experimental model for cutting edge generation', 'is_recommended' => false],
+        ];
+
+        return Inertia::render('Admin/Settings/Index', [
+            'settings' => [
+                'currency' => Setting::get('currency', 'KES'),
+                'logo_url' => Setting::get('logo_url', '/images/logo.png'),
+                'gemini_api_key' => Setting::get('gemini_api_key', config('services.gemini.key', '')),
+                'gemini_model' => Setting::get('gemini_model', 'gemini-1.5-flash'),
+            ],
+            'currencies' => $currencies,
+            'gemini_models' => $geminiModels,
+        ]);
+    }
+
+    public function updateSettings(Request $request)
+    {
+        $validated = $request->validate([
+            'currency' => 'nullable|string|max:10',
+            'logo_file' => 'nullable|image|max:4096',
+            'reset_logo' => 'nullable|boolean',
+            'gemini_api_key' => 'nullable|string|max:255',
+            'gemini_model' => 'nullable|string|max:100',
+        ]);
+
+        if (!empty($validated['currency'])) {
+            Setting::set('currency', strtoupper(trim($validated['currency'])));
+        }
+
+        if ($request->boolean('reset_logo')) {
+            Setting::set('logo_url', '/images/logo.png');
+        } elseif ($request->hasFile('logo_file')) {
+            $path = $request->file('logo_file')->store('branding', 'public');
+            Setting::set('logo_url', '/storage/' . $path);
+        }
+
+        if (array_key_exists('gemini_api_key', $validated)) {
+            Setting::set('gemini_api_key', trim((string) $validated['gemini_api_key']));
+        }
+
+        if (!empty($validated['gemini_model'])) {
+            Setting::set('gemini_model', trim($validated['gemini_model']));
+        }
+
+        activity('settings')
+            ->causedBy($request->user())
+            ->log('Updated system settings');
+
+        return back()->with('success', 'Settings updated successfully.');
+    }
+
+    public function testGemini(Request $request, GeminiService $gemini)
+    {
+        $request->validate([
+            'api_key' => 'nullable|string',
+            'model' => 'nullable|string',
+        ]);
+
+        $result = $gemini->testConnection($request->api_key, $request->model);
+
+        return response()->json($result);
     }
 }

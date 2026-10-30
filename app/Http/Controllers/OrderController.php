@@ -23,7 +23,7 @@ class OrderController extends Controller
         }
 
         return Inertia::render('Orders/Show', [
-            'order' => $order,
+            'order' => $order->load(['payments']),
         ]);
     }
 

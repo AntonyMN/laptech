@@ -166,7 +166,7 @@ const getStatusClasses = (status) => {
                                 </div>
                             </td>
                             <td class="px-10 py-6 text-white/50">{{ product.category?.name }}</td>
-                            <td class="px-10 py-6 font-bold text-red">Ksh {{ product.price.toLocaleString() }}</td>
+                            <td class="px-10 py-6 font-bold text-red font-heading">{{ $currency(product.price) }}</td>
                             <td class="px-10 py-6">{{ product.stock }}</td>
                             <td class="px-10 py-6">
                                 <span :class="getStatusClasses(product.status)" class="px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-tighter">

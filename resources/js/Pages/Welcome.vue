@@ -204,7 +204,7 @@ const searchProducts = () => {
                                     <Link :href="route('products.show', heroProduct.slug)">
                                         <h3 class="text-lg sm:text-xl font-heading font-bold mt-1 mb-1 truncate hover:text-red transition">{{ heroProduct.name }}</h3>
                                     </Link>
-                                    <span class="text-xl sm:text-2xl font-heading font-extrabold">Ksh {{ heroProduct.price.toLocaleString() }}</span>
+                                    <span class="text-xl sm:text-2xl font-heading font-extrabold">{{ $currency(heroProduct.price) }}</span>
                                 </div>
                                 <Link :href="route('products.show', heroProduct.slug)" class="shrink-0 inline-flex items-center justify-center gap-2 bg-red hover:bg-red-dark text-white px-5 py-3 rounded-full font-bold transition shadow-lg shadow-red/20 w-full sm:w-auto">
                                     Shop <i class="fas fa-arrow-right"></i>

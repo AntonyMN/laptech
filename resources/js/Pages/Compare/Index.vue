@@ -79,7 +79,7 @@ const clear = () => {
                                     </button>
                                     <img :src="product.image" class="h-28 object-contain mb-4 mx-auto" />
                                     <h3 class="font-bold text-center leading-tight text-ink">{{ product.name }}</h3>
-                                    <p class="text-red font-extrabold text-center mt-2">Ksh {{ product.price.toLocaleString() }}</p>
+                                    <p class="text-red font-extrabold text-center mt-2 font-heading">{{ $currency(product.price) }}</p>
                                 </th>
                             </tr>
                         </thead>

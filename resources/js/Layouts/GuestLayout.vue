@@ -8,7 +8,7 @@ import { Link } from '@inertiajs/vue3';
             <!-- Logo Section -->
             <div class="flex flex-col items-center mb-8">
                 <Link href="/" class="flex items-center gap-3 group">
-                    <img src="/images/logo.png" alt="Laptech" class="h-12 w-auto transition group-hover:scale-105 duration-300" />
+                    <img :src="$page.props.settings?.logo_url || '/images/logo.png'" alt="Laptech" class="h-12 w-auto transition group-hover:scale-105 duration-300" />
                 </Link>
                 <div class="mt-4 h-1 w-12 bg-red/30 rounded-full"></div>
             </div>

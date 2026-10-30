@@ -47,7 +47,7 @@ const categories = computed(() => page.props.navCategories || []);
         <div class="max-w-7xl mx-auto grid md:grid-cols-2 lg:grid-cols-5 gap-10 mb-12">
             <div class="lg:col-span-2">
                 <Link :href="route('welcome')" class="inline-block mb-5">
-                    <img src="/images/logo.png" alt="Laptech" class="h-12 w-auto p-2 rounded-lg bg-white">
+                    <img :src="$page.props.settings?.logo_url || '/images/logo.png'" alt="Laptech" class="h-12 w-auto p-2 rounded-lg bg-white">
                 </Link>
                 <p class="text-sm leading-relaxed text-white/50 max-w-sm mb-6">
                     Your trusted store for laptops, desktops, accessories and expert IT services in Nairobi. Quality hardware, honest prices, reliable support.

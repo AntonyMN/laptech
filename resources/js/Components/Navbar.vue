@@ -101,7 +101,7 @@ const whatsapp = 'https://wa.me/254722964566';
             <div class="max-w-7xl mx-auto px-6 h-16 flex items-center gap-4">
                 <!-- Logo -->
                 <Link :href="route('welcome')" class="flex items-center shrink-0 group">
-                    <img src="/images/logo.png" alt="Laptech" class="h-10 w-auto transition group-hover:scale-105 duration-300" :class="isDark ? 'logo-dark-mode' : ''">
+                    <img :src="$page.props.settings?.logo_url || '/images/logo.png'" alt="Laptech" class="h-10 w-auto transition group-hover:scale-105 duration-300" :class="isDark ? 'logo-dark-mode' : ''">
                 </Link>
 
                 <!-- Search -->

@@ -80,7 +80,7 @@ const addToCompare = () => router.post(route('compare.add', props.product.id), {
             </Link>
 
             <div class="mt-3 flex items-end justify-between gap-2">
-                <span class="text-lg font-heading font-extrabold text-ink">Ksh {{ product.price.toLocaleString() }}</span>
+                <span class="text-lg font-heading font-extrabold text-ink">{{ $currency(product.price) }}</span>
                 <button
                     @click="addToCart"
                     title="Add to cart"

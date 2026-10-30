@@ -46,7 +46,7 @@ const props = defineProps({
                 <div class="w-12 h-12 bg-red/20 text-red rounded-xl flex items-center justify-center mb-6">
                     <i class="fas fa-wallet"></i>
                 </div>
-                <div class="text-3xl font-black mb-2">Ksh {{ stats.revenue.toLocaleString() }}</div>
+                <div class="text-3xl font-black mb-2 font-heading">{{ $currency(stats.revenue) }}</div>
                 <div class="text-white/40 text-sm font-bold uppercase tracking-widest">Total Revenue</div>
             </div>
         </div>
@@ -70,7 +70,7 @@ const props = defineProps({
                             </div>
                         </div>
                         <div class="text-right">
-                            <div class="font-black text-red">Ksh {{ order.total.toLocaleString() }}</div>
+                            <div class="font-black text-red font-heading">{{ $currency(order.total) }}</div>
                             <div class="text-[10px] uppercase font-bold tracking-widest px-2 py-1 bg-white/10 rounded-full inline-block mt-1">
                                 {{ order.status }}
                             </div>

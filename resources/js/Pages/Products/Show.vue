@@ -138,7 +138,7 @@ const getStatusClasses = (status) => {
                     </div>
 
                     <div class="text-4xl font-heading font-extrabold text-ink">
-                        Ksh {{ product.price.toLocaleString() }}
+                        {{ $currency(product.price) }}
                     </div>
 
                     <div class="rich-text text-muted leading-relaxed" v-html="product.description"></div>

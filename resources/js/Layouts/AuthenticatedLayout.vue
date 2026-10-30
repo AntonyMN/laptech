@@ -14,7 +14,7 @@ onMounted(initTheme);
         <aside class="w-20 lg:w-64 border-r border-line bg-surface flex flex-col">
             <div class="p-5 lg:p-6 mb-4">
                 <Link :href="route('welcome')" class="flex items-center gap-3 group">
-                    <img src="/images/logo.png" alt="Laptech" class="h-10 w-auto transition group-hover:scale-105 duration-300">
+                    <img :src="$page.props.settings?.logo_url || '/images/logo.png'" alt="Laptech" class="h-10 w-auto transition group-hover:scale-105 duration-300">
                 </Link>
             </div>
 

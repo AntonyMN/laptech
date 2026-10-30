@@ -1,11 +1,22 @@
 <script setup>
+import { ref } from 'vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link } from '@inertiajs/vue3';
+import { formatCurrency } from '@/composables/useCurrency';
 
 const props = defineProps({
     orders: Array,
     quotes: Array,
 });
+
+// Quote Details Modal
+const selectedQuote = ref(null);
+const showQuoteModal = ref(false);
+
+const openQuoteDetails = (quote) => {
+    selectedQuote.value = quote;
+    showQuoteModal.value = true;
+};
 </script>
 
 <template>
@@ -23,7 +34,7 @@ const props = defineProps({
             <section class="bg-surface border border-line rounded-2xl p-8 flex items-center justify-between overflow-hidden relative">
                 <div class="relative z-10">
                     <h3 class="text-2xl font-heading font-extrabold mb-2">Welcome back, <span class="text-red">{{ $page.props.auth.user.name }}</span></h3>
-                    <p class="text-muted max-w-md">Track your orders and service inquiries below.</p>
+                    <p class="text-muted max-w-md">Track your orders, view quotes, and follow up on technical service inquiries.</p>
                 </div>
                 <i class="fas fa-laptop text-7xl text-red/10 absolute right-8 top-1/2 -translate-y-1/2 rotate-6"></i>
             </section>
@@ -44,29 +55,36 @@ const props = defineProps({
                             <div class="flex justify-between items-start mb-4">
                                 <div>
                                     <div class="text-xs text-muted uppercase font-bold mb-1">Order ID</div>
-                                    <div class="font-bold">#{{ order.id.toString().slice(-8).toUpperCase() }}</div>
+                                    <div class="font-bold font-mono">#{{ order.id.toString().slice(-8).toUpperCase() }}</div>
                                 </div>
-                                <div class="text-right">
+                                <div class="text-right flex flex-col items-end gap-1">
                                     <div :class="{
                                         'bg-orange-100 text-orange-700': order.status === 'pending',
-                                        'bg-green-100 text-green-700': order.status === 'delivered',
-                                        'bg-blue-100 text-blue-700': order.status === 'shipped'
-                                    }" class="px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest">
+                                        'bg-green-100 text-green-700': order.status === 'paid' || order.status === 'delivered',
+                                        'bg-blue-100 text-blue-700': order.status === 'shipped',
+                                        'bg-red-100 text-red-700': order.status === 'cancelled'
+                                    }" class="px-3 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-widest">
                                         {{ order.status }}
                                     </div>
-                                    <div class="text-[10px] text-muted mt-1 font-semibold">{{ new Date(order.created_at).toLocaleDateString() }}</div>
+                                    <span v-if="order.payment_status === 'paid'" class="text-[9px] font-extrabold uppercase text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">
+                                        Paid in Full
+                                    </span>
+                                    <div class="text-[10px] text-muted font-semibold">{{ new Date(order.created_at).toLocaleDateString() }}</div>
                                 </div>
                             </div>
                             <div class="flex items-center justify-between pt-4 border-t border-line">
-                                <div class="text-red font-extrabold">Ksh {{ order.total.toLocaleString() }}</div>
-                                <Link :href="route('orders.show', order.id)" class="text-xs font-bold text-muted group-hover:text-ink transition">View details <i class="fas fa-chevron-right ml-1"></i></Link>
+                                <div class="text-red font-extrabold font-heading text-base">{{ formatCurrency(order.total) }}</div>
+                                <Link :href="route('orders.show', order.id)" class="text-xs font-bold text-muted group-hover:text-red transition flex items-center gap-1">
+                                    <span>View details</span>
+                                    <i class="fas fa-chevron-right text-[10px]"></i>
+                                </Link>
                             </div>
                         </div>
 
                         <div v-if="orders.length === 0" class="bg-surface border border-dashed border-line rounded-2xl p-10 text-center text-muted">
                             <i class="fas fa-box-open text-4xl mb-4"></i>
                             <p class="font-bold">No orders yet.</p>
-                            <Link :href="route('products.index')" class="text-red text-xs mt-3 inline-block hover:underline">Browse Products</Link>
+                            <Link :href="route('products.index')" class="text-red text-xs mt-3 inline-block hover:underline font-bold">Browse Products</Link>
                         </div>
                     </div>
                 </section>
@@ -76,34 +94,142 @@ const props = defineProps({
                     <div class="flex items-center justify-between mb-5">
                         <h4 class="text-lg font-heading font-bold flex items-center gap-3">
                             <i class="fas fa-file-invoice-dollar text-red"></i>
-                            Service Inquiries
+                            Service Inquiries &amp; Quotes
                         </h4>
                         <span class="text-xs font-bold uppercase tracking-widest text-muted">{{ quotes.length }} Active</span>
                     </div>
 
                     <div class="space-y-4">
-                        <div v-for="quote in quotes" :key="quote.id" class="bg-surface border border-line rounded-2xl p-5 hover:border-red/30 transition group">
-                            <div class="flex justify-between items-start mb-4">
-                                <div class="flex-1 min-w-0">
-                                    <div class="text-xs text-muted uppercase font-bold mb-1">{{ quote.service?.name }}</div>
-                                    <div class="font-bold truncate">{{ quote.details }}</div>
+                        <div
+                            v-for="quote in quotes"
+                            :key="quote.id"
+                            @click="openQuoteDetails(quote)"
+                            class="bg-surface border border-line rounded-2xl p-5 hover:border-red/40 transition group cursor-pointer"
+                        >
+                            <div class="flex justify-between items-start mb-3">
+                                <div class="flex-1 min-w-0 pr-4">
+                                    <div class="text-xs text-red uppercase font-bold mb-1">{{ quote.service?.name }}</div>
+                                    <div class="font-bold truncate text-ink">{{ quote.details }}</div>
                                 </div>
                                 <div class="text-right shrink-0">
-                                    <div class="px-3 py-1 bg-red/10 text-red rounded-full text-[10px] font-bold uppercase tracking-widest">
+                                    <div
+                                        :class="{
+                                            'bg-orange-100 text-orange-700': quote.status === 'pending',
+                                            'bg-emerald-100 text-emerald-700': quote.status === 'responded',
+                                            'bg-gray-100 text-gray-700': quote.status === 'closed'
+                                        }"
+                                        class="px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest"
+                                    >
                                         {{ quote.status }}
                                     </div>
                                     <div class="text-[10px] text-muted mt-1 font-semibold">{{ new Date(quote.created_at).toLocaleDateString() }}</div>
                                 </div>
+                            </div>
+
+                            <div class="flex items-center justify-between pt-3 border-t border-line text-xs">
+                                <div>
+                                    <span v-if="quote.estimated_amount" class="text-emerald-600 font-extrabold font-heading">
+                                        Quote: {{ formatCurrency(quote.estimated_amount) }}
+                                    </span>
+                                    <span v-else class="text-muted">Awaiting estimation</span>
+                                </div>
+                                <span class="font-bold text-red group-hover:translate-x-1 transition flex items-center gap-1">
+                                    <span>View details &amp; proposal</span>
+                                    <i class="fas fa-arrow-right text-[10px]"></i>
+                                </span>
                             </div>
                         </div>
 
                         <div v-if="quotes.length === 0" class="bg-surface border border-dashed border-line rounded-2xl p-10 text-center text-muted">
                             <i class="fas fa-file-contract text-4xl mb-4"></i>
                             <p class="font-bold">No service inquiries yet.</p>
-                            <Link :href="route('quotes.create')" class="text-red text-xs mt-3 inline-block hover:underline">Request a Quote</Link>
+                            <Link :href="route('quotes.create')" class="text-red text-xs mt-3 inline-block hover:underline font-bold">Request a Quote</Link>
                         </div>
                     </div>
                 </section>
+            </div>
+        </div>
+
+        <!-- Customer Quote Details Modal -->
+        <div
+            v-if="showQuoteModal && selectedQuote"
+            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+        >
+            <div class="bg-surface border border-line rounded-3xl p-6 sm:p-8 max-w-lg w-full space-y-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto">
+                <div class="flex items-center justify-between border-b border-line pb-4">
+                    <div>
+                        <span class="text-xs uppercase font-bold text-red tracking-wider">{{ selectedQuote.service?.name }}</span>
+                        <h3 class="text-xl font-heading font-extrabold text-ink mt-0.5">Quote Request #{{ selectedQuote.id }}</h3>
+                    </div>
+                    <button
+                        @click="showQuoteModal = false"
+                        class="text-muted hover:text-ink transition p-2"
+                    >
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+
+                <!-- Status Badge -->
+                <div class="flex items-center justify-between bg-surface-muted p-4 rounded-2xl">
+                    <span class="text-xs font-bold uppercase tracking-wider text-muted">Inquiry Status:</span>
+                    <span
+                        :class="{
+                            'bg-orange-100 text-orange-700': selectedQuote.status === 'pending',
+                            'bg-emerald-100 text-emerald-700': selectedQuote.status === 'responded',
+                            'bg-gray-100 text-gray-700': selectedQuote.status === 'closed'
+                        }"
+                        class="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider"
+                    >
+                        {{ selectedQuote.status }}
+                    </span>
+                </div>
+
+                <!-- Quotation Estimate if provided -->
+                <div v-if="selectedQuote.estimated_amount" class="bg-emerald-50 border border-emerald-200 rounded-2xl p-5 text-center">
+                    <span class="text-xs uppercase font-bold tracking-wider text-emerald-700">Estimated Cost Quotation</span>
+                    <div class="text-3xl font-extrabold text-emerald-800 font-heading mt-1">
+                        {{ formatCurrency(selectedQuote.estimated_amount) }}
+                    </div>
+                </div>
+
+                <!-- Customer's Request -->
+                <div class="space-y-1.5">
+                    <label class="text-xs font-bold uppercase tracking-wider text-muted">Your Submitted Request</label>
+                    <p class="text-sm bg-surface-muted p-4 rounded-xl text-ink leading-relaxed whitespace-pre-wrap">
+                        {{ selectedQuote.details }}
+                    </p>
+                </div>
+
+                <!-- Technical Team Response -->
+                <div v-if="selectedQuote.response_notes" class="space-y-1.5">
+                    <div class="flex items-center justify-between">
+                        <label class="text-xs font-bold uppercase tracking-wider text-red flex items-center gap-1.5">
+                            <i class="fas fa-comment-dots"></i>
+                            Response From Technical Team
+                        </label>
+                        <span v-if="selectedQuote.responded_at" class="text-[11px] text-muted">
+                            {{ new Date(selectedQuote.responded_at).toLocaleDateString() }}
+                        </span>
+                    </div>
+                    <div class="p-4 bg-red/5 border border-red/20 rounded-xl text-sm leading-relaxed text-ink whitespace-pre-wrap">
+                        {{ selectedQuote.response_notes }}
+                    </div>
+                </div>
+
+                <!-- Pending Notice -->
+                <div v-else class="p-4 bg-surface-muted rounded-xl text-xs text-muted leading-relaxed flex items-center gap-3">
+                    <i class="fas fa-clock text-xl text-orange-500 shrink-0"></i>
+                    <span>Our engineering team is currently reviewing your inquiry. We will update this card with pricing and proposal details shortly.</span>
+                </div>
+
+                <div class="flex justify-end pt-2 border-t border-line">
+                    <button
+                        @click="showQuoteModal = false"
+                        class="px-6 py-2.5 bg-ink text-surface rounded-xl font-bold text-xs hover:opacity-90 transition"
+                    >
+                        Close
+                    </button>
+                </div>
             </div>
         </div>
     </AuthenticatedLayout>

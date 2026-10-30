@@ -70,7 +70,7 @@ const submit = () => {
 
                     <div class="grid md:grid-cols-4 gap-8 mt-8">
                         <div class="space-y-2">
-                            <label class="text-xs font-bold uppercase tracking-widest text-white/30">Price (Ksh)</label>
+                            <label class="text-xs font-bold uppercase tracking-widest text-white/30">Price ({{ $page.props.settings?.currency || 'KES' }})</label>
                             <input v-model="form.price" type="number" class="w-full bg-charcoal border-white/5 rounded-2xl p-4 focus:border-red focus:ring-red transition" required />
                         </div>
                         <div class="space-y-2">

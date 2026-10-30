@@ -1,13 +1,9 @@
 <script setup>
 import { useCartStore } from '../Stores/cart';
-
 import { Link } from '@inertiajs/vue3';
+import { formatCurrency } from '@/composables/useCurrency';
 
 const cart = useCartStore();
-
-const formatPrice = (price) => {
-    return price.toLocaleString();
-};
 </script>
 
 <template>
@@ -44,7 +40,7 @@ const formatPrice = (price) => {
                         </div>
                         <div class="flex-1 min-w-0">
                             <h4 class="font-bold text-sm text-ink truncate group-hover:text-red transition">{{ item.name }}</h4>
-                            <p class="text-red font-extrabold text-sm mb-2">Ksh {{ formatPrice(item.price) }}</p>
+                            <p class="text-red font-extrabold text-sm mb-2 font-heading">{{ formatCurrency(item.price) }}</p>
 
                             <div class="flex items-center justify-between">
                                 <div class="flex items-center bg-surface rounded-lg p-1 border border-line">
@@ -64,7 +60,7 @@ const formatPrice = (price) => {
                 <div class="p-6 border-t border-line space-y-4 bg-surface-muted">
                     <div class="flex items-center justify-between text-base font-bold text-ink">
                         <span>Total</span>
-                        <span class="text-red text-xl font-extrabold">Ksh {{ formatPrice(cart.totalPrice) }}</span>
+                        <span class="text-red text-xl font-extrabold font-heading">{{ formatCurrency(cart.totalPrice) }}</span>
                     </div>
 
                     <Link

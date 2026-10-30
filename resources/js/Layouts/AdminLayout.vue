@@ -20,7 +20,7 @@ const initial = computed(() => (user.value?.name || 'A').charAt(0).toUpperCase()
         <!-- Sidebar -->
         <aside class="w-72 border-r border-white/5 bg-charcoal-dark p-8 flex flex-col gap-12 shrink-0">
             <Link :href="route('welcome')" class="flex flex-col gap-4 group">
-                <img src="/images/logo.png" alt="Laptech Logo" class="h-12 w-auto p-2 rounded-xl bg-white transition group-hover:scale-105 duration-500">
+                <img :src="$page.props.settings?.logo_url || '/images/logo.png'" alt="Laptech Logo" class="h-12 w-auto p-2 rounded-xl bg-white transition group-hover:scale-105 duration-500">
                 <span class="text-sm font-black text-red uppercase tracking-[0.2em] text-center">Admin Console</span>
             </Link>
 
@@ -46,14 +46,14 @@ const initial = computed(() => (user.value?.name || 'A').charAt(0).toUpperCase()
                 <Link v-if="can('manage services')" :href="route('admin.service-categories.index')" :class="route().current('admin.service-categories.*') ? 'bg-red text-white shadow-lg shadow-red/20' : 'hover:bg-white/5 text-white/40 hover:text-white'" class="flex items-center gap-4 px-6 py-4 rounded-2xl transition font-bold">
                     <i class="fas fa-network-wired w-6"></i> Service Categories
                 </Link>
-                <Link v-if="can('manage orders')" :href="route('admin.orders.index')" :class="route().current('admin.orders.index') ? 'bg-red text-white shadow-lg shadow-red/20' : 'hover:bg-white/5 text-white/40 hover:text-white'" class="flex items-center gap-4 px-6 py-4 rounded-2xl transition font-bold">
+                <Link v-if="can('manage orders')" :href="route('admin.orders.index')" :class="route().current('admin.orders.*') ? 'bg-red text-white shadow-lg shadow-red/20' : 'hover:bg-white/5 text-white/40 hover:text-white'" class="flex items-center gap-4 px-6 py-4 rounded-2xl transition font-bold">
                     <i class="fas fa-shopping-bag w-6"></i> Orders
                 </Link>
-                <Link v-if="can('manage quotes')" :href="route('admin.quotes.index')" :class="route().current('admin.quotes.index') ? 'bg-red text-white shadow-lg shadow-red/20' : 'hover:bg-white/5 text-white/40 hover:text-white'" class="flex items-center gap-4 px-6 py-4 rounded-2xl transition font-bold">
+                <Link v-if="can('manage quotes')" :href="route('admin.quotes.index')" :class="route().current('admin.quotes.*') ? 'bg-red text-white shadow-lg shadow-red/20' : 'hover:bg-white/5 text-white/40 hover:text-white'" class="flex items-center gap-4 px-6 py-4 rounded-2xl transition font-bold">
                     <i class="fas fa-file-invoice-dollar w-6"></i> Quotes
                 </Link>
 
-                <div v-if="can('manage users') || can('view audit')" class="pt-3 mt-3 border-t border-white/5">
+                <div v-if="can('manage users') || can('view audit') || can('manage settings')" class="pt-3 mt-3 border-t border-white/5">
                     <span class="px-6 text-[10px] font-black uppercase tracking-[0.2em] text-white/20">Administration</span>
                 </div>
                 <Link v-if="can('manage users')" :href="route('admin.users.index')" :class="route().current('admin.users.*') ? 'bg-red text-white shadow-lg shadow-red/20' : 'hover:bg-white/5 text-white/40 hover:text-white'" class="flex items-center gap-4 px-6 py-4 rounded-2xl transition font-bold">
@@ -61,6 +61,9 @@ const initial = computed(() => (user.value?.name || 'A').charAt(0).toUpperCase()
                 </Link>
                 <Link v-if="can('view audit')" :href="route('admin.audit.index')" :class="route().current('admin.audit.*') ? 'bg-red text-white shadow-lg shadow-red/20' : 'hover:bg-white/5 text-white/40 hover:text-white'" class="flex items-center gap-4 px-6 py-4 rounded-2xl transition font-bold">
                     <i class="fas fa-clipboard-list w-6"></i> Audit Trail
+                </Link>
+                <Link v-if="can('manage settings')" :href="route('admin.settings.index')" :class="route().current('admin.settings.*') ? 'bg-red text-white shadow-lg shadow-red/20' : 'hover:bg-white/5 text-white/40 hover:text-white'" class="flex items-center gap-4 px-6 py-4 rounded-2xl transition font-bold">
+                    <i class="fas fa-sliders-h w-6"></i> Settings
                 </Link>
             </nav>
 

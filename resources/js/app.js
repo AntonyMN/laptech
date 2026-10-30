@@ -11,8 +11,7 @@ import { ZiggyVue } from 'ziggy-js';
 
 import toastr from 'toastr';
 import Swal from 'sweetalert2';
-
-
+import { formatCurrency } from './composables/useCurrency';
 
 window.toastr = toastr;
 window.Swal = Swal;
@@ -41,9 +40,10 @@ createInertiaApp({
             .use(ZiggyVue);
 
 
-        // Make toastr and Swal available in Vue components
+        // Make toastr, Swal and $currency available in Vue components
         app.config.globalProperties.$toastr = toastr;
         app.config.globalProperties.$swal = Swal;
+        app.config.globalProperties.$currency = formatCurrency;
 
         return app.mount(el);
     },

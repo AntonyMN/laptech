@@ -72,6 +72,7 @@ $SSH_WRAP "$SERVER_USER@$SERVER_HOST" 'bash -s' <<'EOF'
     export COMPOSER_MEMORY_LIMIT=-1
     composer install --no-dev --optimize-autoloader --ignore-platform-reqs --no-interaction
     php artisan migrate --force
+    php artisan db:seed --class=RolesAndPermissionsSeeder --force
     php artisan storage:link || true
 
     # Removed app:sync-catalog one-time deployment helper to prevent automatic archiving.

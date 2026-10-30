@@ -19,5 +19,6 @@ class Permissions
         'manage quotes',
         'manage users',
         'view audit',
+        'manage settings',
     ];
 }

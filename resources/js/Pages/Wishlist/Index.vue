@@ -76,7 +76,7 @@ const toggleWishlist = (productId) => {
                             <h3 class="text-sm font-heading font-bold leading-snug line-clamp-2 min-h-[2.5rem] group-hover:text-red transition">{{ item.product.name }}</h3>
                         </Link>
                         <div class="mt-3 flex items-end justify-between gap-2">
-                            <span class="text-lg font-heading font-extrabold">Ksh {{ item.product.price.toLocaleString() }}</span>
+                            <span class="text-lg font-heading font-extrabold">{{ $currency(item.product.price) }}</span>
                             <button @click="cart.addItem(item.product)" class="shrink-0 inline-flex items-center gap-1.5 bg-red hover:bg-red-dark text-white text-xs font-bold px-3 py-2 rounded-lg transition">
                                 <i class="fas fa-cart-plus"></i> <span class="hidden sm:inline">Add</span>
                             </button>
