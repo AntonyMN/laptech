@@ -8,16 +8,20 @@ use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Artisan;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 
 class RolesAndPermissionsSeeder extends Seeder
 {
     public function run(): void
     {
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
         Artisan::call('permission:cache-reset');
 
         foreach (Permissions::ALL as $name) {
             Permission::firstOrCreate(['name' => $name, 'guard_name' => 'web']);
         }
+
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
 
         // admin: everything
         $admin = Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
@@ -38,6 +42,7 @@ class RolesAndPermissionsSeeder extends Seeder
             }
         });
 
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
         Artisan::call('permission:cache-reset');
     }
 }
