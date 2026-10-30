@@ -62,7 +62,8 @@ Route::get('/', function () {
     ]);
 })->name('welcome');
 
-
+Route::get('/sitemap.xml', [\App\Http\Controllers\SitemapController::class, 'index'])->name('sitemap');
+Route::get('/sitemap', fn () => redirect()->route('sitemap', [], 301));
 
 Route::get('/products', [ProductController::class, 'index'])->name('products.index');
 Route::get('/products/{slug}', [ProductController::class, 'show'])->name('products.show');

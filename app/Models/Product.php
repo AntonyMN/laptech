@@ -54,4 +54,10 @@ class Product extends Model
     {
         return $query->where('is_archived', true);
     }
+
+    protected static function booted(): void
+    {
+        static::saved(fn () => \App\Http\Controllers\SitemapController::clearCache());
+        static::deleted(fn () => \App\Http\Controllers\SitemapController::clearCache());
+    }
 }

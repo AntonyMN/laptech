@@ -32,6 +32,12 @@ class Service extends Model
     {
         return $this->belongsTo(ServiceCategory::class, 'service_category_id');
     }
+
+    protected static function booted(): void
+    {
+        static::saved(fn () => \App\Http\Controllers\SitemapController::clearCache());
+        static::deleted(fn () => \App\Http\Controllers\SitemapController::clearCache());
+    }
 }
 
 

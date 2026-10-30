@@ -22,4 +22,10 @@ class BlogPost extends Model
     {
         return $this->belongsTo(BlogCategory::class, 'blog_category_id');
     }
+
+    protected static function booted(): void
+    {
+        static::saved(fn () => \App\Http\Controllers\SitemapController::clearCache());
+        static::deleted(fn () => \App\Http\Controllers\SitemapController::clearCache());
+    }
 }
