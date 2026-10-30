@@ -37,7 +37,7 @@ class SitemapController extends Controller
 
         return response($xml, 200, [
             'Content-Type' => 'application/xml; charset=utf-8',
-            'X-Robots-Tag' => 'noindex',
+            'Cache-Control' => 'public, max-age=3600',
         ]);
     }
 
@@ -53,7 +53,7 @@ class SitemapController extends Controller
         // 1. Static Core Landing & Hub Pages
         $urls[] = [
             'loc' => $baseUrl,
-            'lastmod' => now()->toAtomString(),
+            'lastmod' => now()->format('Y-m-d'),
             'changefreq' => 'daily',
             'priority' => '1.0',
         ];
@@ -61,7 +61,7 @@ class SitemapController extends Controller
         $latestProductUpdate = Product::active()->max('updated_at');
         $urls[] = [
             'loc' => "{$baseUrl}/products",
-            'lastmod' => $latestProductUpdate ? Carbon::parse($latestProductUpdate)->toAtomString() : now()->toAtomString(),
+            'lastmod' => $latestProductUpdate ? Carbon::parse($latestProductUpdate)->format('Y-m-d') : now()->format('Y-m-d'),
             'changefreq' => 'daily',
             'priority' => '0.9',
         ];
@@ -69,7 +69,7 @@ class SitemapController extends Controller
         $latestServiceUpdate = Service::max('updated_at');
         $urls[] = [
             'loc' => "{$baseUrl}/services",
-            'lastmod' => $latestServiceUpdate ? Carbon::parse($latestServiceUpdate)->toAtomString() : now()->toAtomString(),
+            'lastmod' => $latestServiceUpdate ? Carbon::parse($latestServiceUpdate)->format('Y-m-d') : now()->format('Y-m-d'),
             'changefreq' => 'weekly',
             'priority' => '0.8',
         ];
@@ -77,7 +77,7 @@ class SitemapController extends Controller
         $latestBlogUpdate = BlogPost::where('is_published', true)->max('updated_at');
         $urls[] = [
             'loc' => "{$baseUrl}/blog",
-            'lastmod' => $latestBlogUpdate ? Carbon::parse($latestBlogUpdate)->toAtomString() : now()->toAtomString(),
+            'lastmod' => $latestBlogUpdate ? Carbon::parse($latestBlogUpdate)->format('Y-m-d') : now()->format('Y-m-d'),
             'changefreq' => 'daily',
             'priority' => '0.8',
         ];
@@ -103,7 +103,7 @@ class SitemapController extends Controller
             ->get();
 
         foreach ($products as $product) {
-            $lastmod = ($product->updated_at ?? $product->created_at)?->toAtomString();
+            $lastmod = ($product->updated_at ?? $product->created_at)?->format('Y-m-d');
             $imageUrl = $this->formatImageUrl($product->image, $baseUrl);
 
             $urls[] = [
@@ -123,7 +123,7 @@ class SitemapController extends Controller
             ->get();
 
         foreach ($posts as $post) {
-            $lastmod = ($post->updated_at ?? $post->published_at ?? $post->created_at)?->toAtomString();
+            $lastmod = ($post->updated_at ?? $post->published_at ?? $post->created_at)?->format('Y-m-d');
             $imageUrl = $this->formatImageUrl($post->featured_image, $baseUrl);
 
             $urls[] = [
@@ -142,7 +142,7 @@ class SitemapController extends Controller
             ->get();
 
         foreach ($services as $service) {
-            $lastmod = ($service->updated_at ?? $service->created_at)?->toAtomString();
+            $lastmod = ($service->updated_at ?? $service->created_at)?->format('Y-m-d');
 
             $urls[] = [
                 'loc' => "{$baseUrl}/services/{$service->slug}",

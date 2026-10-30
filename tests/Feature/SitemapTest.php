@@ -71,6 +71,7 @@ class SitemapTest extends TestCase
 
         $response->assertOk();
         $this->assertStringContainsString('application/xml', $response->headers->get('Content-Type'));
+        $this->assertNull($response->headers->get('X-Robots-Tag'), 'Sitemap must not send X-Robots-Tag header');
 
         $content = $response->getContent();
         $xml = simplexml_load_string($content);
