@@ -34,8 +34,8 @@ const seo = computed(() => {
     const productImage = imagePath.startsWith('http') ? imagePath : `${baseUrl}${imagePath}`;
 
     return {
-        title: `${props.product.name} — Laptech Electronics`,
-        description: (props.product.description || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().substring(0, 160) || `Buy ${props.product.name} at Laptech Electronics, Nairobi. Quality hardware with nationwide delivery.`,
+        title: `${props.product.name} — Laptech Solutions`,
+        description: (props.product.description || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().substring(0, 160) || `Buy ${props.product.name} at Laptech Solutions, Nairobi. Quality hardware with nationwide delivery.`,
         url: `${baseUrl}/products/${props.product.slug}`,
         image: productImage,
     };

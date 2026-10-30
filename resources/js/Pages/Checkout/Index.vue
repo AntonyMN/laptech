@@ -50,7 +50,7 @@ const submitOrder = () => {
 </script>
 
 <template>
-    <Head title="Secure Checkout — Laptech Electronics" />
+    <Head title="Secure Checkout — Laptech Solutions" />
 
     <div class="min-h-screen bg-page text-ink font-sans selection:bg-red selection:text-white">
         <Navbar :canLogin="$page.props.canLogin" :canRegister="$page.props.canRegister" />

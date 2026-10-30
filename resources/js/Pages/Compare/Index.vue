@@ -9,8 +9,8 @@ const page = usePage();
 const seo = computed(() => {
     const baseUrl = page.props.appUrl || '';
     return {
-        title: 'Compare Products — Laptech Electronics',
-        description: 'Compare laptops, desktops and accessories side by side to find the perfect fit at Laptech Electronics.',
+        title: 'Compare Products — Laptech Solutions',
+        description: 'Compare laptops, desktops and accessories side by side to find the perfect fit at Laptech Solutions.',
         url: `${baseUrl}/compare`,
         image: `${baseUrl}/favicon.png`,
     };

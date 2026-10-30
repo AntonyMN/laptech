@@ -20,7 +20,7 @@ const openQuoteDetails = (quote) => {
 </script>
 
 <template>
-    <Head title="Dashboard — Laptech">
+    <Head title="Dashboard — Laptech Solutions">
         <meta name="robots" content="noindex, nofollow" />
     </Head>
 
@@ -108,13 +108,16 @@ const openQuoteDetails = (quote) => {
                         >
                             <div class="flex justify-between items-start mb-3">
                                 <div class="flex-1 min-w-0 pr-4">
-                                    <div class="text-xs text-red uppercase font-bold mb-1">{{ quote.service?.name }}</div>
+                                    <div class="text-xs text-red uppercase font-bold mb-1">
+                                        {{ quote.service?.name || 'General Inquiry' }}
+                                    </div>
                                     <div class="font-bold truncate text-ink">{{ quote.details }}</div>
                                 </div>
                                 <div class="text-right shrink-0">
                                     <div
                                         :class="{
                                             'bg-orange-100 text-orange-700': quote.status === 'pending',
+                                            'bg-blue-100 text-blue-700': quote.status === 'contacted',
                                             'bg-emerald-100 text-emerald-700': quote.status === 'responded',
                                             'bg-gray-100 text-gray-700': quote.status === 'closed'
                                         }"
@@ -158,7 +161,9 @@ const openQuoteDetails = (quote) => {
             <div class="bg-surface border border-line rounded-3xl p-6 sm:p-8 max-w-lg w-full space-y-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto">
                 <div class="flex items-center justify-between border-b border-line pb-4">
                     <div>
-                        <span class="text-xs uppercase font-bold text-red tracking-wider">{{ selectedQuote.service?.name }}</span>
+                        <span class="text-xs uppercase font-bold text-red tracking-wider">
+                            {{ selectedQuote.service ? selectedQuote.service.name : 'General Inquiry / Hardware Quote' }}
+                        </span>
                         <h3 class="text-xl font-heading font-extrabold text-ink mt-0.5">Quote Request #{{ selectedQuote.id }}</h3>
                     </div>
                     <button
@@ -175,6 +180,7 @@ const openQuoteDetails = (quote) => {
                     <span
                         :class="{
                             'bg-orange-100 text-orange-700': selectedQuote.status === 'pending',
+                            'bg-blue-100 text-blue-700': selectedQuote.status === 'contacted',
                             'bg-emerald-100 text-emerald-700': selectedQuote.status === 'responded',
                             'bg-gray-100 text-gray-700': selectedQuote.status === 'closed'
                         }"
@@ -192,20 +198,52 @@ const openQuoteDetails = (quote) => {
                     </div>
                 </div>
 
-                <!-- Customer's Request -->
+                <!-- Contact Info Submitted -->
+                <div class="bg-surface-muted p-4 rounded-xl space-y-2 text-xs">
+                    <div class="font-bold uppercase tracking-wider text-muted">Your Contact Details Provided</div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-ink">
+                        <div class="flex items-center gap-2">
+                            <i class="fas fa-user text-muted w-4"></i>
+                            <span class="font-semibold">{{ selectedQuote.name }}</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <i class="fas fa-envelope text-muted w-4"></i>
+                            <span class="truncate">{{ selectedQuote.email }}</span>
+                        </div>
+                        <div v-if="selectedQuote.phone" class="flex items-center gap-2">
+                            <i class="fas fa-phone text-muted w-4"></i>
+                            <span>{{ selectedQuote.phone }}</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <i class="fas fa-wrench text-muted w-4"></i>
+                            <span class="truncate">{{ selectedQuote.service?.name || 'General Inquiry' }}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Customer's Request Message -->
                 <div class="space-y-1.5">
-                    <label class="text-xs font-bold uppercase tracking-wider text-muted">Your Submitted Request</label>
+                    <label class="text-xs font-bold uppercase tracking-wider text-muted">Your Submitted Message &amp; Requirements</label>
                     <p class="text-sm bg-surface-muted p-4 rounded-xl text-ink leading-relaxed whitespace-pre-wrap">
                         {{ selectedQuote.details }}
                     </p>
                 </div>
 
-                <!-- Technical Team Response -->
+                <!-- Technical Team Direct Follow-up Notice -->
+                <div class="p-4 bg-blue-50/70 border border-blue-200/60 rounded-xl text-xs text-blue-900 leading-relaxed flex items-start gap-3">
+                    <i class="fas fa-info-circle text-blue-500 mt-0.5 shrink-0 text-base"></i>
+                    <div>
+                        <div class="font-bold mb-0.5">Direct Follow-up Notice</div>
+                        Our team at Laptech Solutions will contact you directly via phone, WhatsApp, or email to discuss technical specifications and pricing.
+                    </div>
+                </div>
+
+                <!-- Technical Team Response Notes if any -->
                 <div v-if="selectedQuote.response_notes" class="space-y-1.5">
                     <div class="flex items-center justify-between">
                         <label class="text-xs font-bold uppercase tracking-wider text-red flex items-center gap-1.5">
                             <i class="fas fa-comment-dots"></i>
-                            Response From Technical Team
+                            Notes From Laptech Solutions
                         </label>
                         <span v-if="selectedQuote.responded_at" class="text-[11px] text-muted">
                             {{ new Date(selectedQuote.responded_at).toLocaleDateString() }}
@@ -214,12 +252,6 @@ const openQuoteDetails = (quote) => {
                     <div class="p-4 bg-red/5 border border-red/20 rounded-xl text-sm leading-relaxed text-ink whitespace-pre-wrap">
                         {{ selectedQuote.response_notes }}
                     </div>
-                </div>
-
-                <!-- Pending Notice -->
-                <div v-else class="p-4 bg-surface-muted rounded-xl text-xs text-muted leading-relaxed flex items-center gap-3">
-                    <i class="fas fa-clock text-xl text-orange-500 shrink-0"></i>
-                    <span>Our engineering team is currently reviewing your inquiry. We will update this card with pricing and proposal details shortly.</span>
                 </div>
 
                 <div class="flex justify-end pt-2 border-t border-line">

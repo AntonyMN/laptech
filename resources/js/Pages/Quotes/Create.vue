@@ -9,8 +9,8 @@ const page = usePage();
 const seo = computed(() => {
     const baseUrl = page.props.appUrl || '';
     return {
-        title: 'Request a Quote — Laptech Electronics',
-        description: 'Get a custom quote for hardware and IT services from Laptech Electronics, Nairobi. Our team responds within 24 hours.',
+        title: 'Request a Quote — Laptech Solutions',
+        description: 'Get a custom quote for hardware and IT services from Laptech Solutions, Nairobi. Our team responds within 24 hours.',
         url: `${baseUrl}/quotes/create`,
         image: `${baseUrl}/favicon.png`,
     };
@@ -29,11 +29,14 @@ const form = useForm({
 });
 
 const submitQuote = () => {
-    form.post(route('quotes.store'), {
+    form.transform((data) => ({
+        ...data,
+        service_id: data.service_id ? data.service_id : null,
+    })).post(route('quotes.store'), {
         onSuccess: () => {
             window.swal.fire({
                 title: 'Request Received!',
-                text: 'Our team will get back to you within 24 hours.',
+                text: 'Our team at Laptech Solutions will contact you directly.',
                 icon: 'success',
                 confirmButtonColor: '#F05423',
             });
@@ -113,9 +116,9 @@ const submitQuote = () => {
                     <div class="bg-surface border border-line rounded-3xl p-8 md:p-10 shadow-xl">
                         <form @submit.prevent="submitQuote" class="space-y-6">
                             <div class="space-y-1.5">
-                                <label class="text-xs font-bold uppercase tracking-widest text-muted">Service Type</label>
-                                <select v-model="form.service_id" class="w-full bg-surface-muted border border-line rounded-xl p-3.5 text-ink focus:border-red focus:ring-0 transition" required>
-                                    <option value="" disabled>Choose a service…</option>
+                                <label class="text-xs font-bold uppercase tracking-widest text-muted">Service Type (Optional)</label>
+                                <select v-model="form.service_id" class="w-full bg-surface-muted border border-line rounded-xl p-3.5 text-ink focus:border-red focus:ring-0 transition">
+                                    <option value="">General Hardware / Technical Inquiry (No specific service)</option>
                                     <option v-for="s in services" :key="s.id" :value="s.id">{{ s.name }}</option>
                                 </select>
                             </div>

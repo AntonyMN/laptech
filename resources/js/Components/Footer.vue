@@ -95,7 +95,7 @@ const categories = computed(() => page.props.navCategories || []);
 
         <!-- Payment methods -->
         <div class="max-w-7xl mx-auto pt-8 border-t border-white/10 flex flex-col md:flex-row items-center justify-between gap-6">
-            <p class="text-xs text-white/40">&copy; 2026 Laptech Electronics. All rights reserved.</p>
+            <p class="text-xs text-white/40">&copy; 2026 Laptech Solutions. All rights reserved.</p>
             <div class="flex items-center gap-2 text-white/70">
                 <span class="text-[11px] uppercase tracking-widest text-white/30 mr-1">We accept</span>
                 <span class="px-2 py-1 rounded bg-white/10 text-[11px] font-bold">M-Pesa</span>

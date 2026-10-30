@@ -10,8 +10,8 @@ const page = usePage();
 const seo = computed(() => {
     const baseUrl = page.props.appUrl || '';
     return {
-        title: 'Laptech Electronics — Laptops, Desktops & IT Services in Nairobi',
-        description: 'Shop quality laptops, desktops, accessories and CCTV at Laptech Electronics, Nairobi. Certified refurbished & brand new, nationwide delivery, expert repair services.',
+        title: 'Laptech Solutions — Laptops, Desktops & IT Services in Nairobi',
+        description: 'Shop quality laptops, desktops, accessories and CCTV at Laptech Solutions, Nairobi. Certified refurbished & brand new, nationwide delivery, expert repair services.',
         url: `${baseUrl}`,
         image: `${baseUrl}/favicon.png`,
     };

@@ -9,7 +9,7 @@ const page = usePage();
 const seo = computed(() => {
     const baseUrl = page.props.appUrl || '';
     return {
-        title: 'IT Services — Repair, Setup & Support | Laptech Electronics',
+        title: 'IT Services — Repair, Setup & Support | Laptech Solutions',
         description: 'Professional IT services including laptop & PC repair, network setup, CCTV installation and hardware upgrades. Certified technicians in Nairobi, Kenya.',
         url: `${baseUrl}/services`,
         image: `${baseUrl}/favicon.png`,

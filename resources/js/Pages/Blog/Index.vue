@@ -15,8 +15,8 @@ const props = defineProps({
 const seo = computed(() => {
     const baseUrl = page.props.appUrl || '';
     return {
-        title: 'Blog — Tech Tips, Guides & News | Laptech Electronics',
-        description: 'Buying guides, tips and tech news to help you choose the right laptop, desktop and accessories. Expert insights from Laptech Electronics, Nairobi.',
+        title: 'Blog — Tech Tips, Guides & News | Laptech Solutions',
+        description: 'Buying guides, tips and tech news to help you choose the right laptop, desktop and accessories. Expert insights from Laptech Solutions, Nairobi.',
         url: `${baseUrl}/blog`,
         image: `${baseUrl}/favicon.png`,
     };

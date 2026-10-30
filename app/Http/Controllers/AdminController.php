@@ -660,13 +660,13 @@ class AdminController extends Controller
     public function respondToQuote(Request $request, Quote $quote)
     {
         $validated = $request->validate([
-            'response_notes' => 'required|string|max:5000',
+            'response_notes' => 'nullable|string|max:5000',
             'estimated_amount' => 'nullable|numeric|min:0',
-            'status' => 'required|string|in:pending,responded,closed',
+            'status' => 'required|string|in:pending,contacted,responded,closed',
         ]);
 
         $quote->update([
-            'response_notes' => $validated['response_notes'],
+            'response_notes' => $validated['response_notes'] ?? null,
             'estimated_amount' => $validated['estimated_amount'] ?? null,
             'status' => $validated['status'],
             'responded_at' => now(),
@@ -680,9 +680,9 @@ class AdminController extends Controller
                 'status' => $validated['status'],
                 'estimated_amount' => $validated['estimated_amount'] ?? null,
             ])
-            ->log("Recorded response to quote #{$quote->id} for {$quote->name}");
+            ->log("Updated quote inquiry #{$quote->id} for {$quote->name} (status: {$validated['status']})");
 
-        return back()->with('success', 'Quote response recorded successfully.');
+        return back()->with('success', 'Quote inquiry updated successfully.');
     }
 
     // Users & Roles (RBAC)

@@ -174,6 +174,52 @@ class BackendImprovementsTest extends TestCase
         $this->assertNotNull($quote->fresh()->responded_at);
     }
 
+    public function test_quote_can_be_created_without_a_service(): void
+    {
+        $response = $this->actingAs($this->customer)->post(route('quotes.store'), [
+            'service_id' => null,
+            'name' => 'Bob Builder',
+            'email' => 'bob@example.com',
+            'phone' => '+254711223344',
+            'details' => 'Looking for bulk quotation on 10 Lenovo ThinkPad T14 units with i7 and 32GB RAM.',
+        ]);
+
+        $response->assertRedirect();
+        $this->assertDatabaseHas('quotes', [
+            'service_id' => null,
+            'name' => 'Bob Builder',
+            'email' => 'bob@example.com',
+            'phone' => '+254711223344',
+            'status' => 'pending',
+        ]);
+    }
+
+    public function test_admin_can_mark_quote_as_contacted_offline(): void
+    {
+        $quote = Quote::create([
+            'service_id' => null,
+            'user_id' => $this->customer->id,
+            'name' => 'Direct Caller',
+            'email' => 'caller@example.com',
+            'phone' => '+254799887766',
+            'details' => 'Called requesting server rack accessories.',
+            'status' => 'pending',
+        ]);
+
+        $response = $this->actingAs($this->admin)->post(route('admin.quotes.respond', $quote->id), [
+            'status' => 'contacted',
+            'response_notes' => 'Called client on phone. Sent catalog to WhatsApp.',
+            'estimated_amount' => null,
+        ]);
+
+        $response->assertRedirect();
+        $this->assertDatabaseHas('quotes', [
+            'id' => $quote->id,
+            'status' => 'contacted',
+            'response_notes' => 'Called client on phone. Sent catalog to WhatsApp.',
+        ]);
+    }
+
     public function test_admin_can_view_and_update_settings(): void
     {
         Storage::fake('public');

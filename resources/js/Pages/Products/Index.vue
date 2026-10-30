@@ -10,8 +10,8 @@ const page = usePage();
 const seo = computed(() => {
     const baseUrl = page.props.appUrl || '';
     return {
-        title: 'Shop Laptops, Desktops & Accessories | Laptech Electronics',
-        description: 'Browse quality laptops, desktops, accessories and CCTV from Laptech Electronics Nairobi. Brand new & certified refurbished with nationwide delivery.',
+        title: 'Shop Laptops, Desktops & Accessories | Laptech Solutions',
+        description: 'Browse quality laptops, desktops, accessories and CCTV from Laptech Solutions Nairobi. Brand new & certified refurbished with nationwide delivery.',
         url: `${baseUrl}/products`,
         image: `${baseUrl}/favicon.png`,
     };

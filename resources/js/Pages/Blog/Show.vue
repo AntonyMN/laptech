@@ -70,7 +70,7 @@ const seo = computed(() => {
                     <div class="flex items-center gap-4 text-muted text-sm">
                         <span>{{ new Date(post.published_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) }}</span>
                         <span class="w-1.5 h-1.5 rounded-full bg-red"></span>
-                        <span>Laptech Electronics</span>
+                        <span>Laptech Solutions</span>
                     </div>
                 </div>
                 <div v-if="post.featured_image" class="max-w-4xl mx-auto px-6 pb-12">

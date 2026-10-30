@@ -10,8 +10,8 @@ const page = usePage();
 const seo = computed(() => {
     const baseUrl = page.props.appUrl || '';
     return {
-        title: 'My Wishlist — Laptech Electronics',
-        description: 'Your saved products on Laptech Electronics.',
+        title: 'My Wishlist — Laptech Solutions',
+        description: 'Your saved products on Laptech Solutions.',
         url: `${baseUrl}/wishlist`,
         image: `${baseUrl}/favicon.png`,
     };
