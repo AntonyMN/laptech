@@ -4,7 +4,6 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 
-
 class Category extends Model
 {
     use \App\Models\Concerns\Auditable;
@@ -17,11 +16,10 @@ class Category extends Model
     }
 
     /**
-     * Products that are NOT archived — used for storefront queries.
+     * Products that are active and in market — used for storefront queries.
      */
     public function activeProducts()
     {
-        return $this->hasMany(Product::class)->where('is_archived', false);
+        return $this->hasMany(Product::class)->where('is_archived', false)->where('is_out_of_market', false);
     }
 }
-

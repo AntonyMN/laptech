@@ -25,9 +25,11 @@ class ProductController extends Controller
         $query = Product::with('category');
 
         if ($archiveFilter === 'active') {
-            $query->active();
+            $query->active()->inMarket();
         } elseif ($archiveFilter === 'archived') {
             $query->archived();
+        } elseif ($archiveFilter === 'out_of_market') {
+            $query->outOfMarket();
         }
 
         if ($lowStock) {
@@ -74,9 +76,10 @@ class ProductController extends Controller
             'category_id' => 'required|exists:categories,id',
             'description' => 'required|string',
             'price' => 'required|numeric|min:0',
-            'stock' => 'required|integer|min:0',
+            'stock' => 'nullable|integer|min:0',
             'status' => 'required|string',
             'is_featured' => 'boolean',
+            'is_out_of_market' => 'boolean',
             'image' => 'nullable|string',
             'image_file' => 'nullable|image|max:5120',
             'specifications' => 'nullable',
@@ -127,9 +130,10 @@ class ProductController extends Controller
             'category_id' => 'sometimes|required|exists:categories,id',
             'description' => 'sometimes|required|string',
             'price' => 'sometimes|required|numeric|min:0',
-            'stock' => 'sometimes|required|integer|min:0',
+            'stock' => 'sometimes|nullable|integer|min:0',
             'status' => 'sometimes|required|string',
             'is_featured' => 'boolean',
+            'is_out_of_market' => 'boolean',
             'image' => 'nullable|string',
             'image_file' => 'nullable|image|max:5120',
             'specifications' => 'nullable',
@@ -199,6 +203,26 @@ class ProductController extends Controller
 
         return response()->json([
             'message' => 'Product restored.',
+            'product' => $product,
+        ]);
+    }
+
+    /**
+     * Toggle product market status (In Market vs Out of Market).
+     */
+    public function toggleMarketStatus(int $id): JsonResponse
+    {
+        $product = Product::findOrFail($id);
+        $newStatus = ! $product->is_out_of_market;
+        $product->update([
+            'is_out_of_market' => $newStatus,
+            'out_of_market_at' => $newStatus ? now() : null,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'is_out_of_market' => $newStatus,
+            'message' => $newStatus ? 'Product marked as out of market.' : 'Product returned to market.',
             'product' => $product,
         ]);
     }

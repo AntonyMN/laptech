@@ -129,7 +129,7 @@ const searchProducts = () => {
                             <span class="absolute inline-flex h-full w-full rounded-full bg-red opacity-75 animate-ping"></span>
                             <span class="relative inline-flex rounded-full h-2 w-2 bg-red"></span>
                         </span>
-                        New stock just landed
+                        New arrivals ready for deployment
                     </span>
                     <h1 class="text-4xl md:text-5xl lg:text-6xl font-heading font-extrabold leading-[1.05] mb-5">
                         Tech that keeps<br class="hidden sm:block" />
@@ -185,7 +185,7 @@ const searchProducts = () => {
                         </div>
                         <div class="hidden sm:flex absolute -bottom-4 -right-3 z-20 items-center gap-2 bg-charcoal text-white rounded-full pl-2 pr-4 py-2 shadow-lg">
                             <span class="w-8 h-8 rounded-full bg-red flex items-center justify-center"><i class="fas fa-check text-white text-xs"></i></span>
-                            <span class="text-xs font-bold leading-tight">In stock<br><span class="text-white/60 font-medium">ready to ship</span></span>
+                            <span class="text-xs font-bold leading-tight">Verified Unit<br><span class="text-white/60 font-medium">ready to ship</span></span>
                         </div>
 
                         <!-- Card -->

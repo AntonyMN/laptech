@@ -26,16 +26,131 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _isTestingConnection = false;
   String? _testResult;
 
+  // Gemini AI State
+  final _geminiApiKeyController = TextEditingController();
+  bool _hideGeminiKey = true;
+  String _selectedContentModel = 'gemini-2.0-flash';
+  String _selectedFallbackModel = 'gemini-1.5-flash';
+  String _selectedImageModel = 'imagen-3.0-generate-002';
+  List<String> _contentModels = ['gemini-2.0-flash', 'gemini-1.5-flash', 'gemini-1.5-pro'];
+  List<String> _imageModels = ['imagen-3.0-generate-002', 'gemini-2.0-flash'];
+  bool _isRefreshingModels = false;
+  bool _isTestingGemini = false;
+  String? _geminiTestResult;
+  bool _geminiTestSuccess = false;
+
   @override
   void initState() {
     super.initState();
     _serverUrlController.text = ref.read(settingsControllerProvider).serverUrl;
+    _loadGeminiSettings();
   }
 
   @override
   void dispose() {
     _serverUrlController.dispose();
+    _geminiApiKeyController.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadGeminiSettings() async {
+    try {
+      final repo = ref.read(settingsRepositoryProvider);
+      final data = await repo.getGeminiSettings();
+      if (mounted) {
+        setState(() {
+          _geminiApiKeyController.text = data['gemini_api_key']?.toString() ?? '';
+          _selectedContentModel = data['gemini_content_model']?.toString() ?? 'gemini-2.0-flash';
+          _selectedFallbackModel = data['gemini_fallback_model']?.toString() ?? 'gemini-1.5-flash';
+          _selectedImageModel = data['gemini_image_model']?.toString() ?? 'imagen-3.0-generate-002';
+          if (data['content_models'] is List) {
+            _contentModels = (data['content_models'] as List).map((e) => e.toString()).toList();
+          }
+          if (data['image_models'] is List) {
+            _imageModels = (data['image_models'] as List).map((e) => e.toString()).toList();
+          }
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _refreshGeminiModels() async {
+    setState(() => _isRefreshingModels = true);
+    try {
+      final repo = ref.read(settingsRepositoryProvider);
+      final data = await repo.refreshGeminiModels();
+      if (mounted) {
+        setState(() {
+          if (data['content_models'] is List) {
+            _contentModels = (data['content_models'] as List).map((e) => e.toString()).toList();
+          }
+          if (data['image_models'] is List) {
+            _imageModels = (data['image_models'] as List).map((e) => e.toString()).toList();
+          }
+          _isRefreshingModels = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(backgroundColor: AppColors.success, content: Text(data['message']?.toString() ?? 'Models refreshed from Google!')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isRefreshingModels = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(backgroundColor: AppColors.danger, content: Text('Failed to refresh models: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _testGeminiConnection() async {
+    setState(() {
+      _isTestingGemini = true;
+      _geminiTestResult = null;
+    });
+
+    try {
+      final repo = ref.read(settingsRepositoryProvider);
+      final res = await repo.testGeminiConnection();
+      if (mounted) {
+        setState(() {
+          _isTestingGemini = false;
+          _geminiTestSuccess = res['success'] == true;
+          _geminiTestResult = res['message']?.toString() ?? 'Test completed';
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isTestingGemini = false;
+          _geminiTestSuccess = false;
+          _geminiTestResult = 'Connection error: $e';
+        });
+      }
+    }
+  }
+
+  Future<void> _saveGeminiSettings() async {
+    try {
+      final repo = ref.read(settingsRepositoryProvider);
+      final res = await repo.updateGeminiSettings(
+        apiKey: _geminiApiKeyController.text.trim(),
+        contentModel: _selectedContentModel,
+        fallbackModel: _selectedFallbackModel,
+        imageModel: _selectedImageModel,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(backgroundColor: AppColors.success, content: Text(res['message']?.toString() ?? 'Gemini settings saved!')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(backgroundColor: AppColors.danger, content: Text('Failed to save Gemini settings: $e')),
+        );
+      }
+    }
   }
 
   Future<void> _testConnection() async {
@@ -396,6 +511,161 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       style: TextStyle(
                         fontSize: 12,
                         color: _testResult!.contains('verified') ? AppColors.success : AppColors.danger,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 20),
+
+            // Section: Google Gemini AI Configuration
+            _buildSectionHeader('GOOGLE GEMINI AI CONFIGURATION', Icons.auto_awesome),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.darkSurface,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.darkBorder),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Google Gemini API Key', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 4),
+                  const Text('Secret API key used to generate product catalogs, descriptions, and studio renders.', style: TextStyle(color: AppColors.darkMuted, fontSize: 11)),
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    controller: _geminiApiKeyController,
+                    obscureText: _hideGeminiKey,
+                    style: const TextStyle(color: Colors.white, fontSize: 13),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      hintText: 'AIzaSy...',
+                      suffixIcon: IconButton(
+                        icon: Icon(_hideGeminiKey ? Icons.visibility_off : Icons.visibility, size: 18, color: AppColors.darkMuted),
+                        onPressed: () => setState(() => _hideGeminiKey = !_hideGeminiKey),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Model Selection & Refresh Row
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('AI Models Selection', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
+                      TextButton.icon(
+                        onPressed: _isRefreshingModels ? null : _refreshGeminiModels,
+                        icon: _isRefreshingModels
+                            ? const SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary))
+                            : const Icon(Icons.refresh, size: 14),
+                        label: const Text('Refresh from Google', style: TextStyle(fontSize: 11)),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+
+                  // Primary Content Model Dropdown
+                  DropdownButtonFormField<String>(
+                    initialValue: _contentModels.contains(_selectedContentModel) ? _selectedContentModel : (_contentModels.isNotEmpty ? _contentModels.first : null),
+                    dropdownColor: AppColors.darkSurface,
+                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      labelText: 'Primary Content Model (Low-Latency)',
+                    ),
+                    items: _contentModels
+                        .map((m) => DropdownMenuItem(value: m, child: Text(m)))
+                        .toList(),
+                    onChanged: (val) {
+                      if (val != null) setState(() => _selectedContentModel = val);
+                    },
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Fallback Content Model Dropdown
+                  DropdownButtonFormField<String>(
+                    initialValue: _contentModels.contains(_selectedFallbackModel) ? _selectedFallbackModel : (_contentModels.isNotEmpty ? _contentModels.first : null),
+                    dropdownColor: AppColors.darkSurface,
+                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      labelText: 'Fallback Content Model',
+                    ),
+                    items: _contentModels
+                        .map((m) => DropdownMenuItem(value: m, child: Text(m)))
+                        .toList(),
+                    onChanged: (val) {
+                      if (val != null) setState(() => _selectedFallbackModel = val);
+                    },
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Image Generation Model Dropdown
+                  DropdownButtonFormField<String>(
+                    initialValue: _imageModels.contains(_selectedImageModel) ? _selectedImageModel : (_imageModels.isNotEmpty ? _imageModels.first : null),
+                    dropdownColor: AppColors.darkSurface,
+                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      labelText: 'Image Generation Model (Imagen / Studio)',
+                    ),
+                    items: _imageModels
+                        .map((m) => DropdownMenuItem(value: m, child: Text(m)))
+                        .toList(),
+                    onChanged: (val) {
+                      if (val != null) setState(() => _selectedImageModel = val);
+                    },
+                  ),
+                  const SizedBox(height: 16),
+
+                  Row(
+                    children: [
+                      ElevatedButton.icon(
+                        onPressed: _saveGeminiSettings,
+                        icon: const Icon(Icons.save, size: 16),
+                        label: const Text('SAVE AI SETTINGS'),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton.icon(
+                        onPressed: _isTestingGemini ? null : _testGeminiConnection,
+                        icon: _isTestingGemini
+                            ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(Icons.speed, size: 16),
+                        label: const Text('TEST API KEY'),
+                      ),
+                    ],
+                  ),
+                  if (_geminiTestResult != null) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: (_geminiTestSuccess ? AppColors.success : AppColors.danger).withAlpha(30),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: (_geminiTestSuccess ? AppColors.success : AppColors.danger).withAlpha(100)),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            _geminiTestSuccess ? Icons.check_circle : Icons.error,
+                            size: 16,
+                            color: _geminiTestSuccess ? AppColors.success : AppColors.danger,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _geminiTestResult!,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: _geminiTestSuccess ? AppColors.success : AppColors.danger,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],

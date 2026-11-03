@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../core/models/product_model.dart';
+import '../../core/services/ai_task_service.dart';
 import '../../core/theme/app_colors.dart';
 import 'products_controller.dart';
 
@@ -28,8 +29,12 @@ class _ProductEditScreenState extends ConsumerState<ProductEditScreen> {
   int? _selectedCategoryId;
   String _selectedStatus = 'Brand new';
   bool _isFeatured = false;
+  bool _isOutOfMarket = false;
   File? _pickedImageFile;
   bool _isSaving = false;
+  bool _isAiWorking = false;
+  String _aiStatusMessage = '';
+  int _aiProgress = 0;
 
   // Specifications dynamic key-value list
   final List<MapEntry<TextEditingController, TextEditingController>> _specsControllers = [];
@@ -49,12 +54,13 @@ class _ProductEditScreenState extends ConsumerState<ProductEditScreen> {
     _slugController = TextEditingController(text: p?.slug ?? '');
     _descriptionController = TextEditingController(text: p?.description ?? '');
     _priceController = TextEditingController(text: p != null ? p.price.toStringAsFixed(0) : '');
-    _stockController = TextEditingController(text: p != null ? p.stock.toString() : '');
+    _stockController = TextEditingController(text: p?.stock != null ? p!.stock.toString() : '');
     _imageUrlController = TextEditingController(text: p?.image ?? '');
 
     _selectedCategoryId = p?.categoryId;
     _selectedStatus = p != null && _statuses.contains(p.status) ? p.status : 'Brand new';
     _isFeatured = p?.isFeatured ?? false;
+    _isOutOfMarket = p?.isOutOfMarket ?? false;
 
     if (p?.specifications != null) {
       p!.specifications!.forEach((key, value) {
@@ -140,6 +146,8 @@ class _ProductEditScreenState extends ConsumerState<ProductEditScreen> {
       }
     }
 
+    final stockVal = _stockController.text.trim().isEmpty ? null : int.tryParse(_stockController.text.trim());
+
     try {
       final repo = ref.read(productsRepositoryProvider);
 
@@ -151,9 +159,10 @@ class _ProductEditScreenState extends ConsumerState<ProductEditScreen> {
           categoryId: _selectedCategoryId!,
           description: _descriptionController.text.trim(),
           price: double.tryParse(_priceController.text.trim()) ?? 0.0,
-          stock: int.tryParse(_stockController.text.trim()) ?? 0,
+          stock: stockVal,
           status: _selectedStatus,
           isFeatured: _isFeatured,
+          isOutOfMarket: _isOutOfMarket,
           image: _imageUrlController.text.trim().isEmpty ? null : _imageUrlController.text.trim(),
           imageFile: _pickedImageFile,
           specifications: specs.isEmpty ? null : specs,
@@ -167,9 +176,10 @@ class _ProductEditScreenState extends ConsumerState<ProductEditScreen> {
           categoryId: _selectedCategoryId!,
           description: _descriptionController.text.trim(),
           price: double.tryParse(_priceController.text.trim()) ?? 0.0,
-          stock: int.tryParse(_stockController.text.trim()) ?? 0,
+          stock: stockVal,
           status: _selectedStatus,
           isFeatured: _isFeatured,
+          isOutOfMarket: _isOutOfMarket,
           image: _imageUrlController.text.trim().isEmpty ? null : _imageUrlController.text.trim(),
           imageFile: _pickedImageFile,
           specifications: specs.isEmpty ? null : specs,
@@ -196,6 +206,269 @@ class _ProductEditScreenState extends ConsumerState<ProductEditScreen> {
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
+  }
+
+  void _showAiContentDialog() {
+    if (_nameController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter a product title first.')),
+      );
+      return;
+    }
+
+    final guidanceController = TextEditingController();
+
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: AppColors.darkSurface,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Row(
+            children: [
+              Icon(Icons.auto_awesome, color: AppColors.primaryBright, size: 20),
+              SizedBox(width: 8),
+              Text('AI Content Regeneration', style: TextStyle(color: Colors.white, fontSize: 16)),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Gemini will write an executive description and key-value specs for "${_nameController.text.trim()}".',
+                style: const TextStyle(color: AppColors.darkMuted, fontSize: 13),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: guidanceController,
+                maxLines: 3,
+                style: const TextStyle(color: Colors.white, fontSize: 13),
+                decoration: const InputDecoration(
+                  labelText: 'Optional Guidance',
+                  hintText: 'e.g. Focus on battery life, CAD capability, 1-year warranty...',
+                ),
+              ),
+              if (_isAiWorking) ...[
+                const SizedBox(height: 16),
+                LinearProgressIndicator(value: _aiProgress > 0 ? _aiProgress / 100 : null, color: AppColors.primaryBright),
+                const SizedBox(height: 8),
+                Text(_aiStatusMessage, style: const TextStyle(color: AppColors.primaryBright, fontSize: 12)),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: _isAiWorking ? null : () => Navigator.of(dialogCtx).pop(),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton.icon(
+              onPressed: _isAiWorking
+                  ? null
+                  : () async {
+                      setDialogState(() {
+                        _isAiWorking = true;
+                        _aiStatusMessage = 'Dispatching content generation...';
+                        _aiProgress = 10;
+                      });
+                      setState(() => _isAiWorking = true);
+
+                      try {
+                        final repo = ref.read(productsRepositoryProvider);
+                        final Map<String, dynamic> existingSpecs = {};
+                        for (final pair in _specsControllers) {
+                          if (pair.key.text.trim().isNotEmpty) {
+                            existingSpecs[pair.key.text.trim()] = pair.value.text.trim();
+                          }
+                        }
+
+                        final taskId = await repo.regenerateAiContent(
+                          productId: widget.product?.id,
+                          productName: _nameController.text.trim(),
+                          status: _selectedStatus,
+                          description: _descriptionController.text.trim(),
+                          specifications: existingSpecs,
+                          guidance: guidanceController.text.trim().isEmpty ? null : guidanceController.text.trim(),
+                        );
+
+                        final result = await AiTaskService.instance.waitForTask(
+                          taskId: taskId,
+                          onProgress: (p, msg) {
+                            setDialogState(() {
+                              _aiProgress = p;
+                              _aiStatusMessage = msg;
+                            });
+                          },
+                        );
+
+                        if (result['description'] != null) {
+                          _descriptionController.text = result['description'].toString();
+                        }
+                        if (result['specifications'] != null) {
+                          _specsControllers.clear();
+                          final specs = result['specifications'];
+                          if (specs is Map) {
+                            specs.forEach((k, v) {
+                              _specsControllers.add(MapEntry(
+                                TextEditingController(text: k.toString()),
+                                TextEditingController(text: v.toString()),
+                              ));
+                            });
+                          }
+                        }
+
+                        if (dialogCtx.mounted) {
+                          Navigator.of(dialogCtx).pop();
+                        }
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              backgroundColor: AppColors.success,
+                              content: Text('Content regenerated successfully with AI!'),
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        setDialogState(() {
+                          _isAiWorking = false;
+                        });
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(backgroundColor: AppColors.danger, content: Text('AI Generation Failed: $e')),
+                          );
+                        }
+                      } finally {
+                        if (mounted) setState(() => _isAiWorking = false);
+                      }
+                    },
+              icon: const Icon(Icons.bolt, size: 16),
+              label: const Text('Generate Now'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showAiImageDialog() {
+    if (_nameController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter a product title first.')),
+      );
+      return;
+    }
+
+    final promptController = TextEditingController();
+
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: AppColors.darkSurface,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Row(
+            children: [
+              Icon(Icons.image, color: AppColors.primaryBright, size: 20),
+              SizedBox(width: 8),
+              Text('AI Image Regeneration', style: TextStyle(color: Colors.white, fontSize: 16)),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Generate a studio product render for "${_nameController.text.trim()}".',
+                style: const TextStyle(color: AppColors.darkMuted, fontSize: 13),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: promptController,
+                maxLines: 3,
+                style: const TextStyle(color: Colors.white, fontSize: 13),
+                decoration: const InputDecoration(
+                  labelText: 'Style Prompt (Optional)',
+                  hintText: 'e.g. Crisp white background, angled view, 8k studio lighting...',
+                ),
+              ),
+              if (_isAiWorking) ...[
+                const SizedBox(height: 16),
+                LinearProgressIndicator(value: _aiProgress > 0 ? _aiProgress / 100 : null, color: AppColors.primaryBright),
+                const SizedBox(height: 8),
+                Text(_aiStatusMessage, style: const TextStyle(color: AppColors.primaryBright, fontSize: 12)),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: _isAiWorking ? null : () => Navigator.of(dialogCtx).pop(),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton.icon(
+              onPressed: _isAiWorking
+                  ? null
+                  : () async {
+                      setDialogState(() {
+                        _isAiWorking = true;
+                        _aiStatusMessage = 'Dispatching image generation...';
+                        _aiProgress = 10;
+                      });
+                      setState(() => _isAiWorking = true);
+
+                      try {
+                        final repo = ref.read(productsRepositoryProvider);
+                        final taskId = await repo.regenerateAiImage(
+                          productId: widget.product?.id,
+                          productName: _nameController.text.trim(),
+                          prompt: promptController.text.trim().isEmpty ? null : promptController.text.trim(),
+                        );
+
+                        final result = await AiTaskService.instance.waitForTask(
+                          taskId: taskId,
+                          onProgress: (p, msg) {
+                            setDialogState(() {
+                              _aiProgress = p;
+                              _aiStatusMessage = msg;
+                            });
+                          },
+                        );
+
+                        if (result['image'] != null) {
+                          _imageUrlController.text = result['image'].toString();
+                          _pickedImageFile = null;
+                        }
+
+                        if (dialogCtx.mounted) {
+                          Navigator.of(dialogCtx).pop();
+                        }
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              backgroundColor: AppColors.success,
+                              content: Text('Product image regenerated successfully!'),
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        setDialogState(() {
+                          _isAiWorking = false;
+                        });
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(backgroundColor: AppColors.danger, content: Text('AI Image Failed: $e')),
+                          );
+                        }
+                      } finally {
+                        if (mounted) setState(() => _isAiWorking = false);
+                      }
+                    },
+              icon: const Icon(Icons.auto_awesome, size: 16),
+              label: const Text('Render Image'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -288,11 +561,13 @@ class _ProductEditScreenState extends ConsumerState<ProductEditScreen> {
                       keyboardType: TextInputType.number,
                       style: const TextStyle(color: Colors.white),
                       decoration: const InputDecoration(
-                        labelText: 'Stock Units *',
+                        labelText: 'Stock Units (Optional)',
+                        hintText: 'Untracked',
                       ),
                       validator: (val) {
-                        if (val == null || val.trim().isEmpty) return 'Required';
-                        if (int.tryParse(val.trim()) == null) return 'Invalid integer';
+                        if (val != null && val.trim().isNotEmpty && int.tryParse(val.trim()) == null) {
+                          return 'Invalid integer';
+                        }
                         return null;
                       },
                     ),
@@ -321,13 +596,30 @@ class _ProductEditScreenState extends ConsumerState<ProductEditScreen> {
               ),
               const SizedBox(height: 16),
 
-              // Description
+              // Description with AI Button
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Product Description *',
+                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                  ),
+                  TextButton.icon(
+                    onPressed: _isAiWorking ? null : _showAiContentDialog,
+                    icon: const Icon(Icons.auto_awesome, size: 16, color: AppColors.primaryBright),
+                    label: const Text(
+                      'AI Content',
+                      style: TextStyle(color: AppColors.primaryBright, fontSize: 12, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
               TextFormField(
                 controller: _descriptionController,
                 maxLines: 4,
                 style: const TextStyle(color: Colors.white),
                 decoration: const InputDecoration(
-                  labelText: 'Description *',
                   hintText: 'Enter full product description and highlights...',
                 ),
                 validator: (val) => val == null || val.trim().isEmpty ? 'Description is required' : null,
@@ -362,13 +654,23 @@ class _ProductEditScreenState extends ConsumerState<ProductEditScreen> {
                         OutlinedButton.icon(
                           onPressed: () => _pickImage(ImageSource.gallery),
                           icon: const Icon(Icons.photo_library, size: 16),
-                          label: const Text('Pick Image'),
+                          label: const Text('Gallery'),
                         ),
                         const SizedBox(width: 8),
                         OutlinedButton.icon(
                           onPressed: () => _pickImage(ImageSource.camera),
                           icon: const Icon(Icons.camera_alt, size: 16),
                           label: const Text('Camera'),
+                        ),
+                        const SizedBox(width: 8),
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primary.withAlpha(50),
+                            foregroundColor: AppColors.primaryBright,
+                          ),
+                          onPressed: _isAiWorking ? null : _showAiImageDialog,
+                          icon: const Icon(Icons.auto_awesome, size: 16),
+                          label: const Text('AI Image'),
                         ),
                       ],
                     ),
@@ -388,7 +690,7 @@ class _ProductEditScreenState extends ConsumerState<ProductEditScreen> {
 
               const SizedBox(height: 16),
 
-              // Featured Switch
+              // Featured and Market Status Switches
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 activeThumbColor: AppColors.primary,
@@ -396,6 +698,15 @@ class _ProductEditScreenState extends ConsumerState<ProductEditScreen> {
                 subtitle: const Text('Display in homepage hero and featured sections', style: TextStyle(color: AppColors.darkMuted, fontSize: 12)),
                 value: _isFeatured,
                 onChanged: (val) => setState(() => _isFeatured = val),
+              ),
+              const SizedBox(height: 8),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                activeThumbColor: Colors.amber,
+                title: const Text('Flag as Out of Market', style: TextStyle(color: Colors.amber, fontSize: 14, fontWeight: FontWeight.bold)),
+                subtitle: const Text('Product is no longer available. Completely hides it from storefront catalog and search.', style: TextStyle(color: AppColors.darkMuted, fontSize: 12)),
+                value: _isOutOfMarket,
+                onChanged: (val) => setState(() => _isOutOfMarket = val),
               ),
 
               const SizedBox(height: 16),

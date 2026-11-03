@@ -17,14 +17,40 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
+    gemini_content_models: {
+        type: Array,
+        default: () => [],
+    },
+    gemini_image_models: {
+        type: Array,
+        default: () => [],
+    },
 });
+
+const contentModels = ref(
+    props.gemini_content_models?.length ? props.gemini_content_models : (props.gemini_models?.length ? props.gemini_models : [
+        { id: 'gemini-2.0-flash', name: 'Gemini 2.0 Flash', description: 'Next generation multimodal workhorse with low latency (Recommended)', is_recommended: true },
+        { id: 'gemini-1.5-flash', name: 'Gemini 1.5 Flash', description: 'Fast, lightweight and cost-efficient for high frequency tasks', is_recommended: false },
+        { id: 'gemini-1.5-pro', name: 'Gemini 1.5 Pro', description: 'Advanced reasoning, long context window and complex tasks', is_recommended: false },
+        { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash', description: 'Latest experimental model for cutting edge generation', is_recommended: false },
+    ])
+);
+
+const imageModels = ref(
+    props.gemini_image_models?.length ? props.gemini_image_models : [
+        { id: 'imagen-3.0-generate-002', name: 'Imagen 3 (Dedicated Image Gen)', description: 'Highest quality photorealistic hardware and studio renders', is_recommended: true },
+        { id: 'gemini-2.0-flash', name: 'Gemini 2.0 Flash (Multimodal Enhancement)', description: 'Multimodal vision and clean studio product enhancements', is_recommended: false },
+    ]
+);
 
 const form = useForm({
     currency: props.settings.currency || 'KES',
     logo_file: null,
     reset_logo: false,
     gemini_api_key: props.settings.gemini_api_key || '',
-    gemini_model: props.settings.gemini_model || 'gemini-1.5-flash',
+    gemini_model: props.settings.gemini_model || 'gemini-2.0-flash',
+    gemini_fallback_model: props.settings.gemini_fallback_model || 'gemini-1.5-flash',
+    gemini_image_model: props.settings.gemini_image_model || 'imagen-3.0-generate-002',
 });
 
 // Logo preview
@@ -57,6 +83,27 @@ const resetToDefaultLogo = () => {
 
 // API Key visibility toggle
 const showApiKey = ref(false);
+
+// Gemini Refresh Models state
+const refreshingModels = ref(false);
+
+const refreshModels = async () => {
+    refreshingModels.value = true;
+    try {
+        const response = await window.axios.post(route('admin.settings.refresh-gemini-models'), {
+            api_key: form.gemini_api_key,
+        });
+        if (response.data.success) {
+            contentModels.value = response.data.content_models;
+            imageModels.value = response.data.image_models;
+            window.toastr?.success(response.data.message || 'Models refreshed from Google.');
+        }
+    } catch (err) {
+        window.toastr?.error(err.response?.data?.message || 'Failed to refresh models from Google.');
+    } finally {
+        refreshingModels.value = false;
+    }
+};
 
 // Gemini Test connection state
 const testingGemini = ref(false);
@@ -99,10 +146,7 @@ const saveSettings = () => {
         onSuccess: () => {
             form.logo_file = null;
             form.reset_logo = false;
-            logoPreview.value = null;
-            if (window.toastr) {
-                window.toastr.success('Settings updated successfully.');
-            }
+            window.toastr?.success('Settings saved successfully.');
         },
     });
 };
@@ -110,150 +154,120 @@ const saveSettings = () => {
 
 <template>
     <AdminLayout title="System Settings">
-        <div class="max-w-5xl space-y-10">
-            <!-- Header banner -->
-            <div class="bg-gradient-to-r from-red/20 via-charcoal-light to-charcoal-light border border-white/5 rounded-3xl p-8 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
-                <div>
-                    <h2 class="text-2xl font-black mb-2 flex items-center gap-3">
-                        <i class="fas fa-sliders-h text-red"></i>
-                        Application Preferences
-                    </h2>
-                    <p class="text-white/50 text-sm max-w-xl">
-                        Manage global platform behavior, storefront currency localization, corporate branding assets, and Gemini AI integration.
-                    </p>
-                </div>
-                <button
-                    @click="saveSettings"
-                    :disabled="form.processing"
-                    class="px-8 py-3.5 bg-red hover:bg-red/90 text-white rounded-2xl font-bold transition flex items-center gap-3 shadow-lg shadow-red/20 disabled:opacity-50 shrink-0"
-                >
-                    <i v-if="form.processing" class="fas fa-spinner fa-spin"></i>
-                    <i v-else class="fas fa-save"></i>
-                    <span>{{ form.processing ? 'Saving Changes...' : 'Save Settings' }}</span>
-                </button>
+        <div class="max-w-5xl space-y-10 pb-12">
+            <!-- Header -->
+            <div>
+                <h2 class="text-3xl font-black font-heading tracking-tight">System Settings</h2>
+                <p class="text-sm text-white/40 mt-1">
+                    Manage store currency, visual branding logo, and generative AI parameters.
+                </p>
             </div>
 
-            <!-- 1. Currency Display & Formatting -->
+            <!-- 1. General & Storefront Currency Settings -->
             <section class="bg-charcoal-light border border-white/5 rounded-[2.5rem] p-8 md:p-10 space-y-8">
-                <div class="flex items-start justify-between border-b border-white/5 pb-6">
-                    <div>
-                        <div class="flex items-center gap-3 mb-1">
-                            <span class="w-8 h-8 rounded-lg bg-red/10 text-red flex items-center justify-center font-bold text-sm">
-                                <i class="fas fa-coins"></i>
-                            </span>
-                            <h3 class="text-xl font-bold">Currency &amp; Localization</h3>
-                        </div>
-                        <p class="text-sm text-white/40">
-                            Configure standard store currency. All prices across storefront, orders, invoices, and checkout format automatically using Javascript's native <code class="text-red font-mono text-xs">Intl.NumberFormat</code>.
-                        </p>
+                <div class="border-b border-white/5 pb-6">
+                    <div class="flex items-center gap-3 mb-1">
+                        <span class="w-8 h-8 rounded-lg bg-red/10 text-red flex items-center justify-center font-bold text-sm">
+                            <i class="fas fa-coins"></i>
+                        </span>
+                        <h3 class="text-xl font-bold">Storefront Currency</h3>
                     </div>
+                    <p class="text-sm text-white/40">
+                        Select the primary display currency across products, cart, checkout, quotes, and invoice summaries.
+                    </p>
                 </div>
 
                 <div class="grid md:grid-cols-2 gap-8 items-start">
                     <div>
                         <label class="block text-xs font-bold uppercase tracking-widest text-white/40 mb-3">
-                            Active Store Currency
+                            Active Currency
                         </label>
                         <select
                             v-model="form.currency"
-                            class="w-full bg-white/5 border border-white/10 rounded-2xl px-5 py-4 font-bold text-white focus:border-red focus:ring-1 focus:ring-red transition cursor-pointer"
+                            class="w-full bg-white/5 border border-white/10 rounded-2xl px-5 py-4 text-white focus:border-red focus:ring-1 focus:ring-red transition font-medium"
                         >
                             <option
                                 v-for="c in currencies"
                                 :key="c.code"
                                 :value="c.code"
-                                class="bg-charcoal text-white py-2"
+                                class="bg-charcoal text-white"
                             >
                                 {{ c.code }} — {{ c.name }} ({{ c.symbol }})
                             </option>
                         </select>
                         <p class="text-xs text-white/30 mt-2">
-                            Selecting a currency immediately updates all formatting rules without code changes.
+                            Prices in the database remain numeric values and are automatically formatted using the selected currency locale.
                         </p>
                     </div>
 
-                    <!-- Live Preview Card -->
-                    <div class="bg-white/5 border border-white/10 rounded-2xl p-6">
-                        <div class="text-xs uppercase tracking-widest text-white/40 font-bold mb-3 flex items-center justify-between">
-                            <span>Live Formatted Preview</span>
-                            <span class="text-emerald-400 text-[10px] font-bold px-2 py-0.5 bg-emerald-500/10 rounded-full border border-emerald-500/20">
-                                Intl.NumberFormat Active
+                    <!-- Live Preview Box -->
+                    <div class="bg-white/5 border border-white/10 rounded-2xl p-6 space-y-3">
+                        <div class="flex items-center justify-between text-xs text-white/40 font-bold uppercase tracking-widest">
+                            <span>Live Preview</span>
+                            <span class="text-emerald-400 flex items-center gap-1">
+                                <i class="fas fa-check-circle"></i> Active
                             </span>
                         </div>
-                        <div class="space-y-4">
-                            <div class="flex items-center justify-between py-2 border-b border-white/5">
-                                <span class="text-sm text-white/60">Sample Laptop Price (145,000)</span>
-                                <span class="text-xl font-extrabold text-red font-heading">{{ formattedSample }}</span>
-                            </div>
-                            <div class="flex items-center justify-between py-2 border-b border-white/5">
-                                <span class="text-sm text-white/60">Accessory Price (4,500)</span>
-                                <span class="text-base font-bold text-white font-heading">{{ formatCurrency(4500, form.currency) }}</span>
-                            </div>
-                            <div class="flex items-center justify-between py-2">
-                                <span class="text-sm text-white/60">Server Price (1,250,000)</span>
-                                <span class="text-base font-bold text-white font-heading">{{ formatCurrency(1250000, form.currency) }}</span>
+                        <div class="pt-2">
+                            <div class="text-xs text-white/50 mb-1">Sample Product Price:</div>
+                            <div class="text-3xl font-extrabold text-white font-mono tracking-tight">
+                                {{ formattedSample }}
                             </div>
                         </div>
                     </div>
                 </div>
             </section>
 
-            <!-- 2. Branding & Logo Customization -->
+            <!-- 2. Visual Branding & Logo Settings -->
             <section class="bg-charcoal-light border border-white/5 rounded-[2.5rem] p-8 md:p-10 space-y-8">
-                <div class="flex items-start justify-between border-b border-white/5 pb-6">
-                    <div>
-                        <div class="flex items-center gap-3 mb-1">
-                            <span class="w-8 h-8 rounded-lg bg-red/10 text-red flex items-center justify-center font-bold text-sm">
-                                <i class="fas fa-image"></i>
-                            </span>
-                            <h3 class="text-xl font-bold">Brand Logo</h3>
-                        </div>
-                        <p class="text-sm text-white/40">
-                            Upload and change your store's logo dynamically without touching source code. Reflected on navbar, footer, auth, and admin screens.
-                        </p>
+                <div class="border-b border-white/5 pb-6">
+                    <div class="flex items-center gap-3 mb-1">
+                        <span class="w-8 h-8 rounded-lg bg-red/10 text-red flex items-center justify-center font-bold text-sm">
+                            <i class="fas fa-image"></i>
+                        </span>
+                        <h3 class="text-xl font-bold">Branding & Logo</h3>
                     </div>
+                    <p class="text-sm text-white/40">
+                        Upload your custom company logo. It will replace the default header and footer logos across all storefront and admin pages.
+                    </p>
                 </div>
 
-                <div class="grid md:grid-cols-2 gap-8 items-start">
-                    <!-- Preview Box -->
-                    <div>
-                        <div class="flex items-center justify-between mb-3">
+                <div class="grid md:grid-cols-2 gap-8 items-center">
+                    <!-- Preview Area with background toggle -->
+                    <div class="space-y-4">
+                        <div class="flex items-center justify-between">
                             <label class="text-xs font-bold uppercase tracking-widest text-white/40">
-                                Logo Preview
+                                Current Logo Preview
                             </label>
-                            <div class="flex items-center gap-1 bg-white/5 p-1 rounded-lg text-xs">
+                            <div class="flex items-center gap-1 bg-white/5 p-1 rounded-lg border border-white/10 text-xs">
                                 <button
                                     type="button"
                                     @click="previewBackground = 'dark'"
                                     :class="previewBackground === 'dark' ? 'bg-red text-white' : 'text-white/40 hover:text-white'"
-                                    class="px-2 py-0.5 rounded font-bold transition text-[11px]"
+                                    class="px-2.5 py-1 rounded transition font-bold"
                                 >
-                                    Dark BG
+                                    Dark
                                 </button>
                                 <button
                                     type="button"
                                     @click="previewBackground = 'light'"
-                                    :class="previewBackground === 'light' ? 'bg-white text-charcoal' : 'text-white/40 hover:text-white'"
-                                    class="px-2 py-0.5 rounded font-bold transition text-[11px]"
+                                    :class="previewBackground === 'light' ? 'bg-white text-black' : 'text-white/40 hover:text-white'"
+                                    class="px-2.5 py-1 rounded transition font-bold"
                                 >
-                                    Light BG
+                                    Light
                                 </button>
                             </div>
                         </div>
 
                         <div
-                            :class="previewBackground === 'dark' ? 'bg-charcoal-dark border-white/10' : 'bg-white border-line'"
-                            class="border rounded-2xl p-8 flex items-center justify-center min-h-[140px] transition-colors duration-300 relative overflow-hidden group"
+                            :class="previewBackground === 'dark' ? 'bg-charcoal border-white/10' : 'bg-slate-100 border-slate-300'"
+                            class="border rounded-2xl p-8 flex items-center justify-center min-h-[160px] transition"
                         >
                             <img
                                 :src="currentLogoSrc"
-                                alt="Store Logo Preview"
-                                class="max-h-16 w-auto object-contain transition duration-300 group-hover:scale-105"
+                                alt="Logo Preview"
+                                class="max-h-20 max-w-full object-contain"
                             />
-                        </div>
-
-                        <div v-if="form.logo_file" class="mt-2 text-xs text-emerald-400 font-bold flex items-center gap-1.5">
-                            <i class="fas fa-check-circle"></i> New file selected: {{ form.logo_file.name }}
                         </div>
                     </div>
 
@@ -310,18 +324,30 @@ const saveSettings = () => {
                             <h3 class="text-xl font-bold">Google Gemini AI Engine</h3>
                         </div>
                         <p class="text-sm text-white/40">
-                            Connect your Google Gemini API key and select the active generative AI model for autonomous blog generation and smart technical recommendations.
+                            Configure your Google Gemini API key and select active models for automated product generation, bulk catalog updates, image enhancements, and content writing.
                         </p>
                     </div>
-                    <a
-                        href="https://aistudio.google.com/app/apikey"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="hidden sm:inline-flex items-center gap-2 text-xs font-bold text-red hover:underline shrink-0"
-                    >
-                        <span>Get API Key</span>
-                        <i class="fas fa-external-link-alt text-[10px]"></i>
-                    </a>
+                    <div class="flex items-center gap-4">
+                        <button
+                            type="button"
+                            @click="refreshModels"
+                            :disabled="refreshingModels || !form.gemini_api_key"
+                            class="px-4 py-2 bg-white/10 hover:bg-white/20 text-white rounded-xl font-bold text-xs transition flex items-center gap-2 disabled:opacity-40"
+                            title="Fetch available models from Google API"
+                        >
+                            <i :class="refreshingModels ? 'fas fa-spinner fa-spin text-red' : 'fas fa-sync-alt text-red'"></i>
+                            <span>{{ refreshingModels ? 'Refreshing...' : 'Refresh Models' }}</span>
+                        </button>
+                        <a
+                            href="https://aistudio.google.com/app/apikey"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="hidden sm:inline-flex items-center gap-2 text-xs font-bold text-red hover:underline shrink-0"
+                        >
+                            <span>Get API Key</span>
+                            <i class="fas fa-external-link-alt text-[10px]"></i>
+                        </a>
+                    </div>
                 </div>
 
                 <div class="space-y-6">
@@ -351,35 +377,84 @@ const saveSettings = () => {
                         </div>
                     </div>
 
-                    <!-- Model Selection -->
-                    <div>
-                        <label class="block text-xs font-bold uppercase tracking-widest text-white/40 mb-3">
-                            Select Gemini Model
-                        </label>
-                        <div class="grid sm:grid-cols-2 gap-4">
-                            <div
-                                v-for="m in gemini_models"
-                                :key="m.id"
-                                @click="form.gemini_model = m.id"
-                                :class="form.gemini_model === m.id ? 'border-red bg-red/10 ring-1 ring-red' : 'border-white/10 bg-white/5 hover:border-white/20'"
-                                class="border rounded-2xl p-5 cursor-pointer transition flex flex-col justify-between"
-                            >
-                                <div>
-                                    <div class="flex items-center justify-between mb-1">
-                                        <div class="font-bold text-white text-sm flex items-center gap-2">
-                                            {{ m.name }}
-                                            <span v-if="m.is_recommended" class="text-[10px] font-extrabold uppercase px-2 py-0.5 bg-red text-white rounded-full">
-                                                Recommended
-                                            </span>
-                                        </div>
-                                        <div :class="form.gemini_model === m.id ? 'text-red' : 'text-white/20'">
-                                            <i class="fas fa-check-circle"></i>
-                                        </div>
-                                    </div>
-                                    <p class="text-xs text-white/50 leading-relaxed">{{ m.description }}</p>
-                                </div>
-                                <div class="text-[11px] font-mono text-white/30 mt-3">{{ m.id }}</div>
+                    <!-- 3 Model Selection Dropdowns -->
+                    <div class="grid md:grid-cols-3 gap-6 pt-2">
+                        <!-- 1. Primary Content Model -->
+                        <div>
+                            <div class="flex items-center justify-between mb-2">
+                                <label class="text-xs font-bold uppercase tracking-widest text-white/40">
+                                    Primary Content Model
+                                </label>
+                                <span class="text-[10px] text-red font-bold uppercase">Main</span>
                             </div>
+                            <select
+                                v-model="form.gemini_model"
+                                class="w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-3.5 text-white focus:border-red focus:ring-1 focus:ring-red transition font-medium text-sm"
+                            >
+                                <option
+                                    v-for="m in contentModels"
+                                    :key="m.id"
+                                    :value="m.id"
+                                    class="bg-charcoal text-white"
+                                >
+                                    {{ m.name }} ({{ m.id }})
+                                </option>
+                            </select>
+                            <p class="text-[11px] text-white/40 mt-2 leading-relaxed">
+                                Used for product extraction, catalog tagging, and specifications parsing.
+                            </p>
+                        </div>
+
+                        <!-- 2. Fallback Model -->
+                        <div>
+                            <div class="flex items-center justify-between mb-2">
+                                <label class="text-xs font-bold uppercase tracking-widest text-white/40">
+                                    Fallback Model
+                                </label>
+                                <span class="text-[10px] text-orange-400 font-bold uppercase">Backup</span>
+                            </div>
+                            <select
+                                v-model="form.gemini_fallback_model"
+                                class="w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-3.5 text-white focus:border-red focus:ring-1 focus:ring-red transition font-medium text-sm"
+                            >
+                                <option
+                                    v-for="m in contentModels"
+                                    :key="'fb-' + m.id"
+                                    :value="m.id"
+                                    class="bg-charcoal text-white"
+                                >
+                                    {{ m.name }} ({{ m.id }})
+                                </option>
+                            </select>
+                            <p class="text-[11px] text-white/40 mt-2 leading-relaxed">
+                                Automatically invoked if the primary model is throttled or errors out.
+                            </p>
+                        </div>
+
+                        <!-- 3. Image Generation Model -->
+                        <div>
+                            <div class="flex items-center justify-between mb-2">
+                                <label class="text-xs font-bold uppercase tracking-widest text-white/40">
+                                    Image Generation Model
+                                </label>
+                                <span class="text-[10px] text-emerald-400 font-bold uppercase">Vision</span>
+                            </div>
+                            <select
+                                v-model="form.gemini_image_model"
+                                class="w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-3.5 text-white focus:border-red focus:ring-1 focus:ring-red transition font-medium text-sm"
+                            >
+                                <option
+                                    v-for="m in imageModels"
+                                    :key="'img-' + m.id"
+                                    :value="m.id"
+                                    class="bg-charcoal text-white"
+                                >
+                                    {{ m.name }} ({{ m.id }})
+                                </option>
+                            </select>
+                            <p class="text-[11px] text-white/40 mt-2 leading-relaxed">
+                                Powers studio background enhancement and product image generation.
+                            </p>
                         </div>
                     </div>
 

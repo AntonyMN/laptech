@@ -39,4 +39,36 @@ class SettingsRepository {
       await _api.post(ApiEndpoints.clearCache);
     } catch (_) {}
   }
+
+  // --- Gemini AI Settings ---
+
+  Future<Map<String, dynamic>> getGeminiSettings() async {
+    final response = await _api.get(ApiEndpoints.geminiSettings);
+    return Map<String, dynamic>.from(response.data);
+  }
+
+  Future<Map<String, dynamic>> updateGeminiSettings({
+    String? apiKey,
+    String? contentModel,
+    String? fallbackModel,
+    String? imageModel,
+  }) async {
+    final response = await _api.post(ApiEndpoints.geminiSettings, data: {
+      if (apiKey != null) 'gemini_api_key': apiKey,
+      if (contentModel != null) 'gemini_content_model': contentModel,
+      if (fallbackModel != null) 'gemini_fallback_model': fallbackModel,
+      if (imageModel != null) 'gemini_image_model': imageModel,
+    });
+    return Map<String, dynamic>.from(response.data);
+  }
+
+  Future<Map<String, dynamic>> refreshGeminiModels() async {
+    final response = await _api.post(ApiEndpoints.refreshGeminiModels);
+    return Map<String, dynamic>.from(response.data);
+  }
+
+  Future<Map<String, dynamic>> testGeminiConnection() async {
+    final response = await _api.post(ApiEndpoints.testGemini);
+    return Map<String, dynamic>.from(response.data);
+  }
 }

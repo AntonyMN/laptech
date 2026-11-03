@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch } from 'vue';
+import { ref, computed, watch, onBeforeUnmount } from 'vue';
 import { useForm } from '@inertiajs/vue3';
 import QuillEditor from '@/Components/QuillEditor.vue';
 
@@ -23,8 +23,37 @@ const form = useForm({
     image: '',
     image_file: null,
     is_featured: false,
+    is_out_of_market: false,
     status: 'Brand new',
     specifications: [],
+});
+
+// AI Regeneration State
+const aiContentBusy = ref(false);
+const aiImageBusy = ref(false);
+const showAiContentDialog = ref(false);
+const showAiImageDialog = ref(false);
+const aiContentGuidance = ref('');
+const aiImagePrompt = ref('');
+const aiStatusMessage = ref('');
+let pollTimer = null;
+let echoChannel = null;
+
+const cleanupAiListeners = () => {
+    if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+    }
+    if (echoChannel && window.Echo) {
+        try {
+            window.Echo.leave(echoChannel.name);
+        } catch (e) {}
+        echoChannel = null;
+    }
+};
+
+onBeforeUnmount(() => {
+    cleanupAiListeners();
 });
 
 const slugify = (s) => (s || '')
@@ -34,7 +63,12 @@ const slugify = (s) => (s || '')
 
 // Populate whenever the modal is opened.
 watch(() => props.show, (open) => {
-    if (!open) return;
+    if (!open) {
+        cleanupAiListeners();
+        showAiContentDialog.value = false;
+        showAiImageDialog.value = false;
+        return;
+    }
     form.clearErrors();
     const p = props.product;
     if (p) {
@@ -42,11 +76,12 @@ watch(() => props.show, (open) => {
         form.slug = p.slug;
         form.description = p.description || '';
         form.price = p.price;
-        form.stock = p.stock;
+        form.stock = p.stock ?? '';
         form.category_id = p.category_id;
         form.image = p.image || '';
         form.image_file = null;
         form.is_featured = !!p.is_featured;
+        form.is_out_of_market = !!p.is_out_of_market;
         form.status = p.status || 'Brand new';
         form.specifications = p.specifications
             ? Object.entries(p.specifications).map(([key, value]) => ({ key, value }))
@@ -76,7 +111,10 @@ const onImageFile = (e) => {
 const addSpec = () => form.specifications.push({ key: '', value: '' });
 const removeSpec = (i) => form.specifications.splice(i, 1);
 
-const close = () => emit('close');
+const close = () => {
+    cleanupAiListeners();
+    emit('close');
+};
 
 const submit = () => {
     const options = {
@@ -95,6 +133,148 @@ const submit = () => {
     } else {
         form.post(route('admin.products.store'), options);
     }
+};
+
+// AI Content Regeneration
+const openAiContentModal = () => {
+    if (!form.name) {
+        window.toastr?.warning('Please enter a product name first.');
+        return;
+    }
+    aiContentGuidance.value = '';
+    showAiContentDialog.value = true;
+};
+
+const triggerRegenerateContent = async () => {
+    aiContentBusy.value = true;
+    aiStatusMessage.value = 'Contacting Gemini model for content generation...';
+
+    try {
+        const payload = {
+            product_id: props.product?.id || null,
+            product_name: form.name,
+            status: form.status,
+            description: form.description,
+            specifications: form.specifications.reduce((acc, curr) => {
+                if (curr.key) acc[curr.key] = curr.value;
+                return acc;
+            }, {}),
+            guidance: aiContentGuidance.value,
+        };
+
+        const res = await window.axios.post(route('admin.products.ai.regenerate-content'), payload);
+        const taskId = res.data.task_id;
+
+        listenForAiTask(taskId, (result) => {
+            if (result.description) {
+                form.description = result.description;
+            }
+            if (result.specifications) {
+                if (Array.isArray(result.specifications)) {
+                    form.specifications = result.specifications;
+                } else if (typeof result.specifications === 'object') {
+                    form.specifications = Object.entries(result.specifications).map(([key, value]) => ({ key, value }));
+                }
+            }
+            window.toastr?.success('Content successfully regenerated with AI!');
+            showAiContentDialog.value = false;
+            aiContentBusy.value = false;
+        }, (errMsg) => {
+            window.toastr?.error(errMsg || 'AI generation failed.');
+            aiContentBusy.value = false;
+        });
+
+    } catch (err) {
+        window.toastr?.error(err.response?.data?.message || 'Failed to dispatch AI task.');
+        aiContentBusy.value = false;
+    }
+};
+
+// AI Image Regeneration
+const openAiImageModal = () => {
+    if (!form.name) {
+        window.toastr?.warning('Please enter a product name first.');
+        return;
+    }
+    aiImagePrompt.value = '';
+    showAiImageDialog.value = true;
+};
+
+const triggerRegenerateImage = async () => {
+    aiImageBusy.value = true;
+    aiStatusMessage.value = 'Contacting Gemini Imagen / Multimodal service...';
+
+    try {
+        const payload = {
+            product_id: props.product?.id || null,
+            product_name: form.name,
+            prompt: aiImagePrompt.value,
+        };
+
+        const res = await window.axios.post(route('admin.products.ai.regenerate-image'), payload);
+        const taskId = res.data.task_id;
+
+        listenForAiTask(taskId, (result) => {
+            if (result.image) {
+                form.image = result.image;
+                form.image_file = null;
+            }
+            window.toastr?.success('Product image regenerated with AI!');
+            showAiImageDialog.value = false;
+            aiImageBusy.value = false;
+        }, (errMsg) => {
+            window.toastr?.error(errMsg || 'Image generation failed.');
+            aiImageBusy.value = false;
+        });
+
+    } catch (err) {
+        window.toastr?.error(err.response?.data?.message || 'Failed to dispatch AI image task.');
+        aiImageBusy.value = false;
+    }
+};
+
+const listenForAiTask = (taskId, onComplete, onError) => {
+    cleanupAiListeners();
+
+    // 1. WebSocket via Laravel Echo (Reverb)
+    if (window.Echo) {
+        try {
+            echoChannel = window.Echo.channel(`ai-tasks.${taskId}`);
+            echoChannel.listen('.progress.updated', (e) => {
+                aiStatusMessage.value = e.status_message || 'Processing with Gemini...';
+            });
+            echoChannel.listen('.task.completed', (e) => {
+                cleanupAiListeners();
+                if (e.status === 'completed') {
+                    onComplete(e.result);
+                } else {
+                    onError(e.error || 'AI processing encountered an error.');
+                }
+            });
+        } catch (e) {
+            console.warn('Echo listener warning:', e);
+        }
+    }
+
+    // 2. Polling Fallback
+    pollTimer = setInterval(async () => {
+        try {
+            const res = await window.axios.get(route('admin.products.ai.task-status', taskId));
+            const data = res.data;
+            if (data) {
+                aiStatusMessage.value = data.status_message || aiStatusMessage.value;
+                if (data.status === 'completed') {
+                    cleanupAiListeners();
+                    onComplete(data.result);
+                } else if (data.status === 'failed') {
+                    cleanupAiListeners();
+                    onError(data.error || 'AI processing failed.');
+                }
+            }
+        } catch (e) {
+            console.warn('Polling error:', e);
+        }
+    }, 2000);
 };
 </script>
 
@@ -141,7 +321,19 @@ const submit = () => {
 
                         <!-- Description (WYSIWYG) -->
                         <div class="space-y-1.5">
-                            <label class="text-xs font-bold uppercase tracking-widest text-white/40">Description</label>
+                            <div class="flex items-center justify-between">
+                                <label class="text-xs font-bold uppercase tracking-widest text-white/40">Description</label>
+                                <button
+                                    type="button"
+                                    @click="openAiContentModal"
+                                    :disabled="aiContentBusy"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-red/10 hover:bg-red/20 text-red text-xs font-bold transition disabled:opacity-50"
+                                >
+                                    <i v-if="aiContentBusy" class="fas fa-circle-notch fa-spin text-[10px]"></i>
+                                    <i v-else class="fas fa-wand-magic-sparkles text-[10px]"></i>
+                                    {{ aiContentBusy ? 'Regenerating...' : 'Regenerate Content with AI' }}
+                                </button>
+                            </div>
                             <QuillEditor v-model="form.description" placeholder="Describe the product — use bold, lists, headings…" />
                             <p v-if="form.errors.description" class="text-xs text-red-light">{{ form.errors.description }}</p>
                         </div>
@@ -154,8 +346,8 @@ const submit = () => {
                                 <p v-if="form.errors.price" class="text-xs text-red-light">{{ form.errors.price }}</p>
                             </div>
                             <div class="space-y-1.5">
-                                <label class="text-xs font-bold uppercase tracking-widest text-white/40">Stock</label>
-                                <input v-model="form.stock" type="number" min="0" class="w-full bg-charcoal border border-white/10 rounded-xl p-3 focus:border-red focus:ring-0 transition" required />
+                                <label class="text-xs font-bold uppercase tracking-widest text-white/40">Stock <span class="text-white/20 normal-case">(Optional)</span></label>
+                                <input v-model="form.stock" type="number" min="0" placeholder="Untracked" class="w-full bg-charcoal border border-white/10 rounded-xl p-3 focus:border-red focus:ring-0 transition" />
                                 <p v-if="form.errors.stock" class="text-xs text-red-light">{{ form.errors.stock }}</p>
                             </div>
                             <div class="space-y-1.5">
@@ -177,20 +369,35 @@ const submit = () => {
                         </div>
 
                         <!-- Image -->
-                        <div class="grid md:grid-cols-[auto_1fr] gap-5 items-start">
-                            <div class="w-24 h-24 rounded-xl bg-charcoal border border-white/10 overflow-hidden flex items-center justify-center shrink-0">
-                                <img v-if="imagePreview" :src="imagePreview" alt="preview" class="w-full h-full object-cover" />
-                                <i v-else class="fas fa-image text-white/20 text-2xl"></i>
+                        <div class="space-y-2">
+                            <div class="flex items-center justify-between">
+                                <label class="text-xs font-bold uppercase tracking-widest text-white/40">Product Image</label>
+                                <button
+                                    type="button"
+                                    @click="openAiImageModal"
+                                    :disabled="aiImageBusy"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-red/10 hover:bg-red/20 text-red text-xs font-bold transition disabled:opacity-50"
+                                >
+                                    <i v-if="aiImageBusy" class="fas fa-circle-notch fa-spin text-[10px]"></i>
+                                    <i v-else class="fas fa-wand-magic-sparkles text-[10px]"></i>
+                                    {{ aiImageBusy ? 'Generating...' : 'Regenerate Image with AI' }}
+                                </button>
                             </div>
-                            <div class="grid sm:grid-cols-2 gap-5 flex-1">
-                                <div class="space-y-1.5">
-                                    <label class="text-xs font-bold uppercase tracking-widest text-white/40">Upload Image</label>
-                                    <input @change="onImageFile" type="file" accept="image/*" class="w-full bg-charcoal border border-white/10 rounded-xl p-2.5 text-sm text-white/70 file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:bg-red file:text-white file:font-bold file:cursor-pointer" />
-                                    <p v-if="form.errors.image_file" class="text-xs text-red-light">{{ form.errors.image_file }}</p>
+                            <div class="grid md:grid-cols-[auto_1fr] gap-5 items-start">
+                                <div class="w-24 h-24 rounded-xl bg-charcoal border border-white/10 overflow-hidden flex items-center justify-center shrink-0">
+                                    <img v-if="imagePreview" :src="imagePreview" alt="preview" class="w-full h-full object-cover" />
+                                    <i v-else class="fas fa-image text-white/20 text-2xl"></i>
                                 </div>
-                                <div class="space-y-1.5">
-                                    <label class="text-xs font-bold uppercase tracking-widest text-white/40">Or Image URL</label>
-                                    <input v-model="form.image" type="text" placeholder="https://…" class="w-full bg-charcoal border border-white/10 rounded-xl p-3 focus:border-red focus:ring-0 transition" />
+                                <div class="grid sm:grid-cols-2 gap-5 flex-1">
+                                    <div class="space-y-1.5">
+                                        <label class="text-xs font-bold uppercase tracking-widest text-white/40">Upload Image</label>
+                                        <input @change="onImageFile" type="file" accept="image/*" class="w-full bg-charcoal border border-white/10 rounded-xl p-2.5 text-sm text-white/70 file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:bg-red file:text-white file:font-bold file:cursor-pointer" />
+                                        <p v-if="form.errors.image_file" class="text-xs text-red-light">{{ form.errors.image_file }}</p>
+                                    </div>
+                                    <div class="space-y-1.5">
+                                        <label class="text-xs font-bold uppercase tracking-widest text-white/40">Or Image URL</label>
+                                        <input v-model="form.image" type="text" placeholder="https://…" class="w-full bg-charcoal border border-white/10 rounded-xl p-3 focus:border-red focus:ring-0 transition" />
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -218,11 +425,20 @@ const submit = () => {
                             </div>
                         </div>
 
-                        <!-- Featured -->
-                        <label class="flex items-center gap-3 cursor-pointer">
-                            <input v-model="form.is_featured" type="checkbox" class="w-5 h-5 bg-charcoal border-white/20 rounded text-red focus:ring-red" />
-                            <span class="text-sm font-bold text-white/60">Feature this product on the homepage</span>
-                        </label>
+                        <!-- Featured and Market Status -->
+                        <div class="p-4 rounded-xl border border-white/10 bg-charcoal space-y-3">
+                            <label class="flex items-center gap-3 cursor-pointer">
+                                <input v-model="form.is_featured" type="checkbox" class="w-5 h-5 bg-charcoal-light border-white/20 rounded text-red focus:ring-red" />
+                                <span class="text-sm font-bold text-white/80">Feature this product on homepage</span>
+                            </label>
+                            <label class="flex items-start gap-3 cursor-pointer pt-3 border-t border-white/5">
+                                <input v-model="form.is_out_of_market" type="checkbox" class="w-5 h-5 mt-0.5 bg-charcoal-light border-amber-500/30 rounded text-amber-500 focus:ring-amber-500" />
+                                <div>
+                                    <div class="text-sm font-bold text-amber-400">Flag as Out of Market</div>
+                                    <p class="text-xs text-white/40">Product is no longer available in the market. It will be completely hidden from the public storefront and search.</p>
+                                </div>
+                            </label>
+                        </div>
                     </div>
 
                     <!-- Footer -->
@@ -241,6 +457,142 @@ const submit = () => {
                         </button>
                     </div>
                 </form>
+
+                <!-- AI Content Regeneration Sub-dialog -->
+                <div v-if="showAiContentDialog" class="fixed inset-0 z-[80] flex items-center justify-center p-4">
+                    <div class="fixed inset-0 bg-black/80 backdrop-blur-sm" @click="!aiContentBusy && (showAiContentDialog = false)"></div>
+                    <div class="relative w-full max-w-lg bg-charcoal-light border border-white/15 rounded-2xl shadow-2xl p-6 text-white space-y-4">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center gap-3">
+                                <span class="w-9 h-9 rounded-xl bg-red/15 flex items-center justify-center text-red">
+                                    <i class="fas fa-wand-magic-sparkles"></i>
+                                </span>
+                                <div>
+                                    <h4 class="font-bold text-base">Regenerate Content with AI</h4>
+                                    <p class="text-xs text-white/40">Powered by Gemini for {{ form.name || 'this product' }}</p>
+                                </div>
+                            </div>
+                            <button
+                                v-if="!aiContentBusy"
+                                type="button"
+                                @click="showAiContentDialog = false"
+                                class="w-8 h-8 rounded-lg hover:bg-white/10 flex items-center justify-center text-white/40 hover:text-white"
+                            >
+                                <i class="fas fa-times"></i>
+                            </button>
+                        </div>
+
+                        <div class="space-y-2">
+                            <label class="text-xs font-bold uppercase tracking-widest text-white/40">Optional Guidance</label>
+                            <textarea
+                                v-model="aiContentGuidance"
+                                :disabled="aiContentBusy"
+                                rows="3"
+                                placeholder="e.g. Focus on battery performance, high-load CAD capability, and enterprise security..."
+                                class="w-full bg-charcoal border border-white/10 rounded-xl p-3 text-sm focus:border-red focus:ring-0 transition"
+                            ></textarea>
+                            <p class="text-xs text-white/30">Gemini will write an executive description and populate detailed key-value hardware specifications.</p>
+                        </div>
+
+                        <!-- Live Status Banner -->
+                        <div v-if="aiContentBusy" class="p-3.5 bg-red/10 border border-red/20 rounded-xl flex items-center gap-3 text-red text-sm">
+                            <i class="fas fa-circle-notch fa-spin text-lg shrink-0"></i>
+                            <div class="leading-tight">
+                                <div class="font-bold text-xs uppercase tracking-wider">Generating in Background</div>
+                                <div class="text-xs opacity-80">{{ aiStatusMessage }}</div>
+                            </div>
+                        </div>
+
+                        <div class="flex justify-end gap-3 pt-2">
+                            <button
+                                type="button"
+                                @click="showAiContentDialog = false"
+                                :disabled="aiContentBusy"
+                                class="px-4 py-2 rounded-lg text-sm text-white/60 hover:text-white hover:bg-white/5 transition disabled:opacity-30"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                @click="triggerRegenerateContent"
+                                :disabled="aiContentBusy"
+                                class="inline-flex items-center gap-2 bg-red hover:bg-red-light disabled:opacity-50 text-white px-5 py-2 rounded-lg text-sm font-bold transition shadow-lg shadow-red/20"
+                            >
+                                <i v-if="aiContentBusy" class="fas fa-circle-notch fa-spin"></i>
+                                <i v-else class="fas fa-bolt"></i>
+                                {{ aiContentBusy ? 'Working...' : 'Generate Now' }}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- AI Image Regeneration Sub-dialog -->
+                <div v-if="showAiImageDialog" class="fixed inset-0 z-[80] flex items-center justify-center p-4">
+                    <div class="fixed inset-0 bg-black/80 backdrop-blur-sm" @click="!aiImageBusy && (showAiImageDialog = false)"></div>
+                    <div class="relative w-full max-w-lg bg-charcoal-light border border-white/15 rounded-2xl shadow-2xl p-6 text-white space-y-4">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center gap-3">
+                                <span class="w-9 h-9 rounded-xl bg-red/15 flex items-center justify-center text-red">
+                                    <i class="fas fa-image"></i>
+                                </span>
+                                <div>
+                                    <h4 class="font-bold text-base">Regenerate Image with AI</h4>
+                                    <p class="text-xs text-white/40">Studio render for {{ form.name || 'this product' }}</p>
+                                </div>
+                            </div>
+                            <button
+                                v-if="!aiImageBusy"
+                                type="button"
+                                @click="showAiImageDialog = false"
+                                class="w-8 h-8 rounded-lg hover:bg-white/10 flex items-center justify-center text-white/40 hover:text-white"
+                            >
+                                <i class="fas fa-times"></i>
+                            </button>
+                        </div>
+
+                        <div class="space-y-2">
+                            <label class="text-xs font-bold uppercase tracking-widest text-white/40">Style / Rendering Prompt (Optional)</label>
+                            <textarea
+                                v-model="aiImagePrompt"
+                                :disabled="aiImageBusy"
+                                rows="3"
+                                placeholder="e.g. Clean crisp white studio background, angled view showcasing keyboard and display, 8k resolution..."
+                                class="w-full bg-charcoal border border-white/10 rounded-xl p-3 text-sm focus:border-red focus:ring-0 transition"
+                            ></textarea>
+                            <p class="text-xs text-white/30">Google Imagen / Multimodal will generate or enhance the product catalog imagery.</p>
+                        </div>
+
+                        <!-- Live Status Banner -->
+                        <div v-if="aiImageBusy" class="p-3.5 bg-red/10 border border-red/20 rounded-xl flex items-center gap-3 text-red text-sm">
+                            <i class="fas fa-circle-notch fa-spin text-lg shrink-0"></i>
+                            <div class="leading-tight">
+                                <div class="font-bold text-xs uppercase tracking-wider">Rendering Imagery</div>
+                                <div class="text-xs opacity-80">{{ aiStatusMessage }}</div>
+                            </div>
+                        </div>
+
+                        <div class="flex justify-end gap-3 pt-2">
+                            <button
+                                type="button"
+                                @click="showAiImageDialog = false"
+                                :disabled="aiImageBusy"
+                                class="px-4 py-2 rounded-lg text-sm text-white/60 hover:text-white hover:bg-white/5 transition disabled:opacity-30"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                @click="triggerRegenerateImage"
+                                :disabled="aiImageBusy"
+                                class="inline-flex items-center gap-2 bg-red hover:bg-red-light disabled:opacity-50 text-white px-5 py-2 rounded-lg text-sm font-bold transition shadow-lg shadow-red/20"
+                            >
+                                <i v-if="aiImageBusy" class="fas fa-circle-notch fa-spin"></i>
+                                <i v-else class="fas fa-sparkles"></i>
+                                {{ aiImageBusy ? 'Rendering...' : 'Render Image' }}
+                            </button>
+                        </div>
+                    </div>
+                </div>
             </div>
     </Teleport>
 </template>

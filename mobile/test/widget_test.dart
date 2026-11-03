@@ -9,7 +9,6 @@ import 'package:laptech_admin/core/models/service_model.dart';
 import 'package:laptech_admin/core/models/user_model.dart';
 import 'package:laptech_admin/core/models/blog_post_model.dart';
 import 'package:laptech_admin/core/models/quote_model.dart';
-import 'package:laptech_admin/core/models/report_model.dart';
 import 'package:laptech_admin/core/utils/currency_formatter.dart';
 import 'package:laptech_admin/core/utils/url_launcher_helper.dart';
 import 'package:laptech_admin/main.dart';

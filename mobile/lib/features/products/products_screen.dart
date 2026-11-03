@@ -6,6 +6,8 @@ import '../../core/models/product_model.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../common/image_viewer_screen.dart';
+import 'ai_add_product_dialog.dart';
+import 'ai_bulk_edit_dialog.dart';
 import 'product_edit_screen.dart';
 import 'products_controller.dart';
 
@@ -18,6 +20,8 @@ class ProductsScreen extends ConsumerStatefulWidget {
 
 class _ProductsScreenState extends ConsumerState<ProductsScreen> {
   final _searchController = TextEditingController();
+  final Set<int> _selectedProductIds = {};
+  bool _isSelectionMode = false;
 
   @override
   void initState() {
@@ -92,25 +96,88 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
     return Scaffold(
       backgroundColor: AppColors.darkPage,
       appBar: AppBar(
-        title: const Text('Catalog Management'),
+        title: Text(_isSelectionMode ? '${_selectedProductIds.length} Selected' : 'Catalog Management'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.auto_awesome, color: AppColors.primaryBright),
+            tooltip: 'Add with AI Wizard',
+            onPressed: () {
+              showDialog(
+                context: context,
+                builder: (_) => const AiAddProductDialog(),
+              );
+            },
+          ),
+          IconButton(
+            icon: Icon(
+              _isSelectionMode ? Icons.check_box : Icons.checklist,
+              color: _isSelectionMode ? AppColors.primaryBright : Colors.white70,
+            ),
+            tooltip: _isSelectionMode ? 'Exit Selection Mode' : 'Bulk Edit Mode',
+            onPressed: () {
+              setState(() {
+                _isSelectionMode = !_isSelectionMode;
+                if (!_isSelectionMode) _selectedProductIds.clear();
+              });
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.refresh),
             onPressed: () => ref.read(productsControllerProvider.notifier).fetchProducts(),
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add),
-        label: const Text('Add Product', style: TextStyle(fontWeight: FontWeight.bold)),
-        onPressed: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const ProductEditScreen()),
-          );
-        },
-      ),
+      bottomSheet: _selectedProductIds.isNotEmpty
+          ? Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              decoration: BoxDecoration(
+                color: AppColors.darkSurface,
+                border: Border(top: BorderSide(color: AppColors.primary.withAlpha(150))),
+                boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 10)],
+              ),
+              child: Row(
+                children: [
+                  Text(
+                    '${_selectedProductIds.length} selected',
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                  ),
+                  const Spacer(),
+                  TextButton(
+                    onPressed: () => setState(() {
+                      _selectedProductIds.clear();
+                      _isSelectionMode = false;
+                    }),
+                    child: const Text('Cancel'),
+                  ),
+                  const SizedBox(width: 8),
+                  ElevatedButton.icon(
+                    onPressed: () {
+                      final selectedList = state.products.where((p) => _selectedProductIds.contains(p.id)).toList();
+                      showDialog(
+                        context: context,
+                        builder: (_) => AiBulkEditDialog(selectedProducts: selectedList),
+                      );
+                    },
+                    icon: const Icon(Icons.auto_fix_high, size: 16),
+                    label: const Text('Bulk Edit with AI'),
+                  ),
+                ],
+              ),
+            )
+          : null,
+      floatingActionButton: _isSelectionMode
+          ? null
+          : FloatingActionButton.extended(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              icon: const Icon(Icons.add),
+              label: const Text('Add Product', style: TextStyle(fontWeight: FontWeight.bold)),
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const ProductEditScreen()),
+                );
+              },
+            ),
       body: Column(
         children: [
           // Search & Filter Header
@@ -144,7 +211,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                 ),
                 const SizedBox(height: 10),
 
-                // Archive & Low Stock Filter Chips
+                // Archive & Market Filter Chips
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
@@ -153,6 +220,13 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                         label: 'Active',
                         isSelected: state.archiveFilter == 'active',
                         onTap: () => ref.read(productsControllerProvider.notifier).setArchiveFilter('active'),
+                      ),
+                      const SizedBox(width: 8),
+                      _buildFilterChip(
+                        label: 'Out of Market',
+                        isSelected: state.archiveFilter == 'out_of_market',
+                        onTap: () => ref.read(productsControllerProvider.notifier).setArchiveFilter('out_of_market'),
+                        accentColor: Colors.amber,
                       ),
                       const SizedBox(width: 8),
                       _buildFilterChip(
@@ -165,13 +239,6 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                         label: 'All Items',
                         isSelected: state.archiveFilter == 'all',
                         onTap: () => ref.read(productsControllerProvider.notifier).setArchiveFilter('all'),
-                      ),
-                      const SizedBox(width: 8),
-                      _buildFilterChip(
-                        label: '⚠️ Low Stock (≤3)',
-                        isSelected: state.lowStockOnly,
-                        onTap: () => ref.read(productsControllerProvider.notifier).toggleLowStock(),
-                        accentColor: AppColors.warning,
                       ),
                     ],
                   ),
@@ -251,15 +318,20 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                             final p = state.products[index];
                             final imageUrl = p.resolveImageUrl(baseUrl);
 
+                            final isSelected = _selectedProductIds.contains(p.id);
+
                             return Container(
                               margin: const EdgeInsets.only(bottom: 12),
                               decoration: BoxDecoration(
                                 color: AppColors.darkSurface,
                                 borderRadius: BorderRadius.circular(14),
                                 border: Border.all(
-                                  color: p.stock <= 3
-                                      ? AppColors.warning.withValues(alpha: 0.5)
-                                      : AppColors.darkBorder,
+                                  color: isSelected
+                                      ? AppColors.primary
+                                      : p.isOutOfMarket
+                                          ? Colors.amber.withAlpha(120)
+                                          : AppColors.darkBorder,
+                                  width: isSelected ? 1.5 : 1,
                                 ),
                               ),
                               child: Padding(
@@ -267,6 +339,24 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                                 child: Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
+                                    if (_isSelectionMode)
+                                      Padding(
+                                        padding: const EdgeInsets.only(right: 8),
+                                        child: Checkbox(
+                                          value: isSelected,
+                                          activeColor: AppColors.primary,
+                                          onChanged: (val) {
+                                            setState(() {
+                                              if (val == true) {
+                                                _selectedProductIds.add(p.id);
+                                              } else {
+                                                _selectedProductIds.remove(p.id);
+                                              }
+                                            });
+                                          },
+                                        ),
+                                      ),
+
                                     // Image Thumbnail with Zoom Prompt
                                     GestureDetector(
                                       onTap: () => _openImageViewer(p),
@@ -347,6 +437,8 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                                                     Navigator.of(context).push(
                                                       MaterialPageRoute(builder: (_) => ProductEditScreen(product: p)),
                                                     );
+                                                  } else if (val == 'toggle_market') {
+                                                    ref.read(productsControllerProvider.notifier).toggleMarketStatus(p.id);
                                                   } else if (val == 'archive') {
                                                     p.isArchived
                                                         ? ref.read(productsControllerProvider.notifier).restoreProduct(p.id)
@@ -363,6 +455,23 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                                                         Icon(Icons.edit, size: 16, color: Colors.white70),
                                                         SizedBox(width: 8),
                                                         Text('Edit', style: TextStyle(color: Colors.white, fontSize: 13)),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                  PopupMenuItem(
+                                                    value: 'toggle_market',
+                                                    child: Row(
+                                                      children: [
+                                                        Icon(
+                                                          p.isOutOfMarket ? Icons.storefront : Icons.store_mall_directory_outlined,
+                                                          size: 16,
+                                                          color: Colors.amber,
+                                                        ),
+                                                        const SizedBox(width: 8),
+                                                        Text(
+                                                          p.isOutOfMarket ? 'Restore to Market' : 'Flag Out of Market',
+                                                          style: const TextStyle(color: Colors.white, fontSize: 13),
+                                                        ),
                                                       ],
                                                     ),
                                                   ),
@@ -413,7 +522,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                                           ),
                                           const SizedBox(height: 8),
 
-                                          // Price & Stock Tag
+                                          // Price & Market Badge (No public stock displayed per client request)
                                           Row(
                                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                             children: [
@@ -426,38 +535,40 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                                                   fontSize: 14,
                                                 ),
                                               ),
-                                              Container(
-                                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                                decoration: BoxDecoration(
-                                                  color: (p.stock <= 0
-                                                          ? AppColors.danger
-                                                          : p.stock <= 3
-                                                              ? AppColors.warning
-                                                              : AppColors.success)
-                                                      .withValues(alpha: 0.15),
-                                                  borderRadius: BorderRadius.circular(6),
-                                                  border: Border.all(
-                                                    color: (p.stock <= 0
-                                                            ? AppColors.danger
-                                                            : p.stock <= 3
-                                                                ? AppColors.warning
-                                                                : AppColors.success)
-                                                        .withValues(alpha: 0.4),
+                                              if (p.isOutOfMarket)
+                                                Container(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                                  decoration: BoxDecoration(
+                                                    color: Colors.amber.withAlpha(35),
+                                                    borderRadius: BorderRadius.circular(6),
+                                                    border: Border.all(color: Colors.amber.withAlpha(120)),
+                                                  ),
+                                                  child: const Text(
+                                                    'OUT OF MARKET',
+                                                    style: TextStyle(
+                                                      color: Colors.amber,
+                                                      fontSize: 10,
+                                                      fontWeight: FontWeight.bold,
+                                                    ),
+                                                  ),
+                                                )
+                                              else if (p.isFeatured)
+                                                Container(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                                  decoration: BoxDecoration(
+                                                    color: AppColors.primary.withAlpha(30),
+                                                    borderRadius: BorderRadius.circular(6),
+                                                    border: Border.all(color: AppColors.primary.withAlpha(100)),
+                                                  ),
+                                                  child: const Text(
+                                                    'FEATURED',
+                                                    style: TextStyle(
+                                                      color: AppColors.primaryBright,
+                                                      fontSize: 10,
+                                                      fontWeight: FontWeight.bold,
+                                                    ),
                                                   ),
                                                 ),
-                                                child: Text(
-                                                  p.stock <= 0 ? 'OUT OF STOCK' : '${p.stock} in stock',
-                                                  style: TextStyle(
-                                                    color: p.stock <= 0
-                                                        ? AppColors.danger
-                                                        : p.stock <= 3
-                                                            ? AppColors.warning
-                                                            : AppColors.success,
-                                                    fontSize: 10,
-                                                    fontWeight: FontWeight.bold,
-                                                  ),
-                                                ),
-                                              ),
                                             ],
                                           ),
                                         ],

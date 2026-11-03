@@ -9,6 +9,7 @@ use App\Http\Controllers\ServiceController;
 use App\Http\Controllers\QuoteController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\AdminController;
+use App\Http\Controllers\Admin\AiProductController;
 
 
 
@@ -20,7 +21,7 @@ Route::get('/', function () {
         'canRegister' => Route::has('register'),
         'categories' => \App\Models\Category::has('activeProducts')->get(),
         'serverProducts' => \App\Models\Product::with('category')
-            ->active()
+            ->storefront()
             ->whereHas('category', fn ($q) => $q->where('name', 'Servers'))
             ->whereIn('slug', [
                 'dell-poweredge-r760-rack-server',
@@ -30,19 +31,19 @@ Route::get('/', function () {
             ])
             ->get(),
         'featuredProducts' => \App\Models\Product::with('category')
-            ->active()
+            ->storefront()
             ->where('is_featured', true)
             ->latest()
             ->limit(8)
             ->get(),
         'featuredCategories' => \App\Models\Category::whereHas('products', function($q) {
-                $q->active()->where('is_featured', true);
+                $q->storefront()->where('is_featured', true);
             })
             ->get()
             ->map(function ($category) {
                 $category->setRelation('products', $category->products()
                     ->with('category')
-                    ->active()
+                    ->storefront()
                     ->where('is_featured', true)
                     ->latest()
                     ->limit(4)
@@ -50,8 +51,7 @@ Route::get('/', function () {
                 return $category;
             }),
         'hotDeals' => \App\Models\Product::with('category')
-            ->active()
-            ->where('stock', '>', 0)
+            ->storefront()
             ->latest()
             ->limit(10)
             ->get(),
@@ -107,7 +107,17 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
         Route::delete('/products/{product}', [AdminController::class, 'deleteProduct'])->name('products.delete');
         Route::patch('/products/{product}/archive', [AdminController::class, 'archiveProduct'])->name('products.archive');
         Route::patch('/products/{product}/restore', [AdminController::class, 'restoreProduct'])->name('products.restore');
+        Route::match(['post', 'patch'], '/products/{product}/toggle-market', [AdminController::class, 'toggleMarketStatus'])->name('products.toggle-market');
         Route::delete('/products/{product}/force-delete', [AdminController::class, 'forceDeleteProduct'])->name('products.force-delete');
+
+        // AI Products Automation
+        Route::post('/products/ai/generate-batch', [AiProductController::class, 'generateBatch'])->name('products.ai.generate-batch');
+        Route::get('/products/ai/tasks/{task}', [AiProductController::class, 'getTaskStatus'])->name('products.ai.task-status');
+        Route::post('/products/ai/commit-batch', [AiProductController::class, 'commitBatch'])->name('products.ai.commit-batch');
+        Route::post('/products/ai/bulk-edit', [AiProductController::class, 'bulkEdit'])->name('products.ai.bulk-edit');
+        Route::post('/products/ai/commit-bulk-edit', [AiProductController::class, 'commitBulkEdit'])->name('products.ai.commit-bulk-edit');
+        Route::post('/products/ai/regenerate-image', [AiProductController::class, 'regenerateImage'])->name('products.ai.regenerate-image');
+        Route::post('/products/ai/regenerate-content', [AiProductController::class, 'regenerateContent'])->name('products.ai.regenerate-content');
     });
 
     // Product Categories
@@ -181,6 +191,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
         Route::get('/settings', [AdminController::class, 'settings'])->name('settings.index');
         Route::post('/settings', [AdminController::class, 'updateSettings'])->name('settings.update');
         Route::post('/settings/test-gemini', [AdminController::class, 'testGemini'])->name('settings.test-gemini');
+        Route::post('/settings/refresh-gemini-models', [AdminController::class, 'refreshGeminiModels'])->name('settings.refresh-gemini-models');
     });
 });
 

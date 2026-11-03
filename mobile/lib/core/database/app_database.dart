@@ -42,7 +42,7 @@ class AppDatabase {
 
     return await openDatabase(
       dbPath,
-      version: 1,
+      version: 2,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE cached_products (
@@ -56,6 +56,8 @@ class AppDatabase {
             status TEXT,
             is_featured INTEGER,
             is_archived INTEGER,
+            is_out_of_market INTEGER DEFAULT 0,
+            out_of_market_at TEXT,
             image TEXT,
             specifications TEXT,
             category_json TEXT,
@@ -139,6 +141,8 @@ class AppDatabase {
           'status': p.status,
           'is_featured': p.isFeatured ? 1 : 0,
           'is_archived': p.isArchived ? 1 : 0,
+          'is_out_of_market': p.isOutOfMarket ? 1 : 0,
+          'out_of_market_at': p.outOfMarketAt,
           'image': p.image,
           'specifications': p.specifications != null ? jsonEncode(p.specifications) : null,
           'category_json': p.category != null ? jsonEncode(p.category!.toJson()) : null,
@@ -161,9 +165,11 @@ class AppDatabase {
     List<dynamic> args = [];
 
     if (archiveFilter == 'active' || archiveFilter == null) {
-      whereClause += ' AND is_archived = 0';
+      whereClause += ' AND is_archived = 0 AND (is_out_of_market = 0 OR is_out_of_market IS NULL)';
     } else if (archiveFilter == 'archived') {
       whereClause += ' AND is_archived = 1';
+    } else if (archiveFilter == 'out_of_market') {
+      whereClause += ' AND is_out_of_market = 1';
     }
 
     if (categoryId != null && categoryId > 0) {
@@ -207,10 +213,12 @@ class AppDatabase {
         slug: row['slug'] as String? ?? '',
         description: row['description'] as String? ?? '',
         price: (row['price'] as num?)?.toDouble() ?? 0.0,
-        stock: (row['stock'] as int?) ?? 0,
+        stock: (row['stock'] as int?),
         status: row['status'] as String? ?? 'Brand new',
         isFeatured: (row['is_featured'] as int?) == 1,
         isArchived: (row['is_archived'] as int?) == 1,
+        isOutOfMarket: (row['is_out_of_market'] as int?) == 1,
+        outOfMarketAt: row['out_of_market_at'] as String?,
         image: row['image'] as String?,
         specifications: specs,
         category: cat,

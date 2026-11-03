@@ -76,8 +76,8 @@ const submit = () => {
                             <input v-model="form.price" type="number" class="w-full bg-charcoal border-white/5 rounded-2xl p-4 focus:border-red focus:ring-red transition" required />
                         </div>
                         <div class="space-y-2">
-                            <label class="text-xs font-bold uppercase tracking-widest text-white/30">Stock Level</label>
-                            <input v-model="form.stock" type="number" class="w-full bg-charcoal border-white/5 rounded-2xl p-4 focus:border-red focus:ring-red transition" required />
+                            <label class="text-xs font-bold uppercase tracking-widest text-white/30">Stock Level <span class="text-white/20 normal-case">(Optional)</span></label>
+                            <input v-model="form.stock" type="number" placeholder="Untracked" class="w-full bg-charcoal border-white/5 rounded-2xl p-4 focus:border-red focus:ring-red transition" />
                         </div>
                         <div class="space-y-2">
                             <label class="text-xs font-bold uppercase tracking-widest text-white/30">Category</label>

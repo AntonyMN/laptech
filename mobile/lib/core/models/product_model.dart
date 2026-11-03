@@ -7,10 +7,12 @@ class ProductModel {
   final String slug;
   final String description;
   final double price;
-  final int stock;
+  final int? stock;
   final String status;
   final bool isFeatured;
   final bool isArchived;
+  final bool isOutOfMarket;
+  final String? outOfMarketAt;
   final String? image;
   final Map<String, dynamic>? specifications;
   final CategoryModel? category;
@@ -23,10 +25,12 @@ class ProductModel {
     required this.slug,
     required this.description,
     required this.price,
-    required this.stock,
+    this.stock,
     required this.status,
     this.isFeatured = false,
     this.isArchived = false,
+    this.isOutOfMarket = false,
+    this.outOfMarketAt,
     this.image,
     this.specifications,
     this.category,
@@ -70,10 +74,12 @@ class ProductModel {
       slug: json['slug'] ?? '',
       description: json['description'] ?? '',
       price: json['price'] is num ? (json['price'] as num).toDouble() : double.tryParse(json['price']?.toString() ?? '0') ?? 0.0,
-      stock: json['stock'] is int ? json['stock'] : int.tryParse(json['stock']?.toString() ?? '0') ?? 0,
+      stock: json['stock'] != null ? (json['stock'] is int ? json['stock'] : int.tryParse(json['stock'].toString())) : null,
       status: json['status'] ?? 'Brand new',
       isFeatured: json['is_featured'] == true || json['is_featured'] == 1,
       isArchived: json['is_archived'] == true || json['is_archived'] == 1,
+      isOutOfMarket: json['is_out_of_market'] == true || json['is_out_of_market'] == 1,
+      outOfMarketAt: json['out_of_market_at']?.toString(),
       image: json['image']?.toString(),
       specifications: specs,
       category: json['category'] is Map<String, dynamic> ? CategoryModel.fromJson(json['category']) : null,
@@ -93,6 +99,8 @@ class ProductModel {
       'status': status,
       'is_featured': isFeatured,
       'is_archived': isArchived,
+      'is_out_of_market': isOutOfMarket,
+      'out_of_market_at': outOfMarketAt,
       'image': image,
       'specifications': specifications,
       'category': category?.toJson(),

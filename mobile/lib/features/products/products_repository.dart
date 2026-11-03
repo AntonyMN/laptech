@@ -57,9 +57,10 @@ class ProductsRepository {
     required int categoryId,
     required String description,
     required double price,
-    required int stock,
+    int? stock,
     required String status,
     bool isFeatured = false,
+    bool isOutOfMarket = false,
     String? image,
     File? imageFile,
     Map<String, dynamic>? specifications,
@@ -71,11 +72,12 @@ class ProductsRepository {
         'category_id': categoryId,
         'description': description,
         'price': price,
-        'stock': stock,
         'status': status,
         'is_featured': isFeatured ? 1 : 0,
+        'is_out_of_market': isOutOfMarket ? 1 : 0,
         'image_file': await MultipartFile.fromFile(imageFile.path, filename: imageFile.path.split('/').last),
       });
+      if (stock != null) formData.fields.add(MapEntry('stock', stock.toString()));
       if (slug != null && slug.isNotEmpty) formData.fields.add(MapEntry('slug', slug));
       if (image != null && image.isNotEmpty) formData.fields.add(MapEntry('image', image));
       if (specifications != null) formData.fields.add(MapEntry('specifications', specifications.toString()));
@@ -90,6 +92,7 @@ class ProductsRepository {
         'stock': stock,
         'status': status,
         'is_featured': isFeatured,
+        'is_out_of_market': isOutOfMarket,
         'image': image,
         'specifications': specifications,
       };
@@ -109,6 +112,7 @@ class ProductsRepository {
     int? stock,
     String? status,
     bool? isFeatured,
+    bool? isOutOfMarket,
     String? image,
     File? imageFile,
     Map<String, dynamic>? specifications,
@@ -126,6 +130,7 @@ class ProductsRepository {
       if (stock != null) formData.fields.add(MapEntry('stock', stock.toString()));
       if (status != null) formData.fields.add(MapEntry('status', status));
       if (isFeatured != null) formData.fields.add(MapEntry('is_featured', isFeatured ? '1' : '0'));
+      if (isOutOfMarket != null) formData.fields.add(MapEntry('is_out_of_market', isOutOfMarket ? '1' : '0'));
       if (specifications != null) formData.fields.add(MapEntry('specifications', specifications.toString()));
       data = formData;
     } else {
@@ -138,6 +143,7 @@ class ProductsRepository {
       if (stock != null) data['stock'] = stock;
       if (status != null) data['status'] = status;
       if (isFeatured != null) data['is_featured'] = isFeatured;
+      if (isOutOfMarket != null) data['is_out_of_market'] = isOutOfMarket;
       if (image != null) data['image'] = image;
       if (specifications != null) data['specifications'] = specifications;
     }
@@ -157,6 +163,95 @@ class ProductsRepository {
 
   Future<void> restoreProduct(int id) async {
     await _api.post('${ApiEndpoints.products}/$id/restore');
+  }
+
+  Future<void> toggleMarketStatus(int id) async {
+    await _api.post('/v1/products/$id/toggle-market');
+  }
+
+  // --- AI Product Automation Methods ---
+
+  Future<String> generateAiBatch({
+    required String prompt,
+    required List<File> imageFiles,
+    required List<bool> modifyFlags,
+    int? fallbackCategoryId,
+  }) async {
+    final formData = FormData();
+    formData.fields.add(MapEntry('prompt', prompt));
+    if (fallbackCategoryId != null) {
+      formData.fields.add(MapEntry('fallback_category_id', fallbackCategoryId.toString()));
+    }
+
+    for (int i = 0; i < imageFiles.length; i++) {
+      final file = imageFiles[i];
+      final modify = i < modifyFlags.length ? modifyFlags[i] : false;
+      formData.files.add(MapEntry(
+        'images[$i]',
+        await MultipartFile.fromFile(file.path, filename: file.path.split('/').last),
+      ));
+      formData.fields.add(MapEntry('modify_flags[$i]', modify ? '1' : '0'));
+    }
+
+    final response = await _api.post(ApiEndpoints.aiGenerateBatch, data: formData);
+    return response.data['task_id'].toString();
+  }
+
+  Future<Map<String, dynamic>> commitAiBatch(List<Map<String, dynamic>> products) async {
+    final response = await _api.post(ApiEndpoints.aiCommitBatch, data: {
+      'products': products,
+    });
+    return Map<String, dynamic>.from(response.data);
+  }
+
+  Future<String> startAiBulkEdit({
+    required List<int> productIds,
+    required String instructions,
+  }) async {
+    final response = await _api.post(ApiEndpoints.aiBulkEdit, data: {
+      'product_ids': productIds,
+      'instructions': instructions,
+    });
+    return response.data['task_id'].toString();
+  }
+
+  Future<Map<String, dynamic>> commitAiBulkEdit(List<Map<String, dynamic>> items) async {
+    final response = await _api.post(ApiEndpoints.aiCommitBulkEdit, data: {
+      'items': items,
+    });
+    return Map<String, dynamic>.from(response.data);
+  }
+
+  Future<String> regenerateAiImage({
+    int? productId,
+    String? productName,
+    String? prompt,
+  }) async {
+    final response = await _api.post(ApiEndpoints.aiRegenerateImage, data: {
+      'product_id': productId,
+      'product_name': productName,
+      'prompt': prompt,
+    });
+    return response.data['task_id'].toString();
+  }
+
+  Future<String> regenerateAiContent({
+    int? productId,
+    String? productName,
+    String? status,
+    String? description,
+    Map<String, dynamic>? specifications,
+    String? guidance,
+  }) async {
+    final response = await _api.post(ApiEndpoints.aiRegenerateContent, data: {
+      'product_id': productId,
+      'product_name': productName,
+      'status': status,
+      'description': description,
+      'specifications': specifications,
+      'guidance': guidance,
+    });
+    return response.data['task_id'].toString();
   }
 
   Future<List<CategoryModel>> getCategories() async {

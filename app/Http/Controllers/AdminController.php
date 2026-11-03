@@ -184,11 +184,12 @@ class AdminController extends Controller
     public function products(Request $request)
     {
         $search = trim((string) $request->input('search', ''));
-        $archiveFilter = $request->input('archived', 'active'); // 'active', 'archived', or 'all'
+        $archiveFilter = $request->input('archived', 'active'); // 'active', 'archived', 'out_of_market', or 'all'
 
         $products = Product::with('category')
-            ->when($archiveFilter === 'active', fn ($q) => $q->active())
+            ->when($archiveFilter === 'active', fn ($q) => $q->active()->inMarket())
             ->when($archiveFilter === 'archived', fn ($q) => $q->archived())
+            ->when($archiveFilter === 'out_of_market', fn ($q) => $q->outOfMarket())
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($sub) use ($search) {
                     $sub->where('name', 'like', "%{$search}%")
@@ -220,12 +221,13 @@ class AdminController extends Controller
             'slug' => 'required|string|max:255|unique:products',
             'description' => 'required|string',
             'price' => 'required|numeric',
-            'stock' => 'required|integer',
+            'stock' => 'nullable|integer',
             'category_id' => 'required|exists:categories,id',
             'image_file' => 'nullable|image|max:2048',
             'image' => 'nullable|string',
             'specifications' => 'nullable|array',
             'is_featured' => 'boolean',
+            'is_out_of_market' => 'boolean',
             'status' => 'required|string|in:Brand new,Ex-UK,Certified Refurbished',
         ]);
 
@@ -245,6 +247,10 @@ class AdminController extends Controller
                 }
             }
             $validated['specifications'] = $specs;
+        }
+
+        if (!empty($validated['is_out_of_market'])) {
+            $validated['out_of_market_at'] = now();
         }
 
         Product::create($validated);
@@ -267,12 +273,13 @@ class AdminController extends Controller
             'slug' => 'required|string|max:255|unique:products,slug,' . $product->id,
             'description' => 'required|string',
             'price' => 'required|numeric',
-            'stock' => 'required|integer',
+            'stock' => 'nullable|integer',
             'category_id' => 'required|exists:categories,id',
             'image_file' => 'nullable|image|max:2048',
             'image' => 'nullable|string',
             'specifications' => 'nullable|array',
             'is_featured' => 'boolean',
+            'is_out_of_market' => 'boolean',
             'status' => 'required|string|in:Brand new,Ex-UK,Certified Refurbished',
         ]);
 
@@ -294,9 +301,34 @@ class AdminController extends Controller
             $validated['specifications'] = $specs;
         }
 
+        if (isset($validated['is_out_of_market'])) {
+            $validated['out_of_market_at'] = $validated['is_out_of_market'] ? ($product->out_of_market_at ?: now()) : null;
+        }
+
         $product->update($validated);
 
         return redirect()->route('admin.products.index')->with('success', 'Product updated successfully.');
+    }
+
+    public function toggleMarketStatus(Request $request, Product $product)
+    {
+        $newStatus = ! $product->is_out_of_market;
+        $product->update([
+            'is_out_of_market' => $newStatus,
+            'out_of_market_at' => $newStatus ? now() : null,
+        ]);
+
+        $state = $newStatus ? 'marked as out of market.' : 'returned to market.';
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'success' => true,
+                'is_out_of_market' => $newStatus,
+                'message' => "'{$product->name}' {$state}",
+            ]);
+        }
+
+        return back()->with('success', "'{$product->name}' {$state}");
     }
 
     public function deleteProduct(Product $product)
@@ -768,7 +800,7 @@ class AdminController extends Controller
     }
 
     // Settings
-    public function settings()
+    public function settings(GeminiService $gemini)
     {
         $currencies = [
             ['code' => 'KES', 'name' => 'Kenyan Shilling', 'symbol' => 'KSh', 'locale' => 'en-KE'],
@@ -782,22 +814,23 @@ class AdminController extends Controller
             ['code' => 'AUD', 'name' => 'Australian Dollar', 'symbol' => 'AU$', 'locale' => 'en-AU'],
         ];
 
-        $geminiModels = [
-            ['id' => 'gemini-2.0-flash', 'name' => 'Gemini 2.0 Flash', 'description' => 'Next generation multimodal workhorse with low latency (Recommended)', 'is_recommended' => true],
-            ['id' => 'gemini-1.5-flash', 'name' => 'Gemini 1.5 Flash', 'description' => 'Fast, lightweight and cost-efficient for high frequency tasks', 'is_recommended' => false],
-            ['id' => 'gemini-1.5-pro', 'name' => 'Gemini 1.5 Pro', 'description' => 'Advanced reasoning, long context window and complex tasks', 'is_recommended' => false],
-            ['id' => 'gemini-2.5-flash', 'name' => 'Gemini 2.5 Flash', 'description' => 'Latest experimental model for cutting edge generation', 'is_recommended' => false],
-        ];
+        $cachedModels = Setting::get('gemini_available_models');
+        if (!is_array($cachedModels) || empty($cachedModels['content_models'])) {
+            $cachedModels = $gemini->getDefaultModels();
+        }
 
         return Inertia::render('Admin/Settings/Index', [
             'settings' => [
                 'currency' => Setting::get('currency', 'KES'),
                 'logo_url' => Setting::get('logo_url', '/images/logo.png'),
                 'gemini_api_key' => Setting::get('gemini_api_key', config('services.gemini.key', '')),
-                'gemini_model' => Setting::get('gemini_model', 'gemini-1.5-flash'),
+                'gemini_model' => Setting::get('gemini_model', 'gemini-2.0-flash'),
+                'gemini_fallback_model' => Setting::get('gemini_fallback_model', 'gemini-1.5-flash'),
+                'gemini_image_model' => Setting::get('gemini_image_model', 'imagen-3.0-generate-002'),
             ],
             'currencies' => $currencies,
-            'gemini_models' => $geminiModels,
+            'gemini_content_models' => $cachedModels['content_models'] ?? [],
+            'gemini_image_models' => $cachedModels['image_models'] ?? [],
         ]);
     }
 
@@ -809,6 +842,8 @@ class AdminController extends Controller
             'reset_logo' => 'nullable|boolean',
             'gemini_api_key' => 'nullable|string|max:255',
             'gemini_model' => 'nullable|string|max:100',
+            'gemini_fallback_model' => 'nullable|string|max:100',
+            'gemini_image_model' => 'nullable|string|max:100',
         ]);
 
         if (!empty($validated['currency'])) {
@@ -830,11 +865,33 @@ class AdminController extends Controller
             Setting::set('gemini_model', trim($validated['gemini_model']));
         }
 
+        if (!empty($validated['gemini_fallback_model'])) {
+            Setting::set('gemini_fallback_model', trim($validated['gemini_fallback_model']));
+        }
+
+        if (!empty($validated['gemini_image_model'])) {
+            Setting::set('gemini_image_model', trim($validated['gemini_image_model']));
+        }
+
         activity('settings')
             ->causedBy($request->user())
             ->log('Updated system settings');
 
         return back()->with('success', 'Settings updated successfully.');
+    }
+
+    public function refreshGeminiModels(Request $request, GeminiService $gemini)
+    {
+        $apiKey = $request->input('api_key') ?: Setting::get('gemini_api_key');
+        $models = $gemini->fetchAvailableModels($apiKey);
+        Setting::set('gemini_available_models', $models, 'json');
+
+        return response()->json([
+            'success' => true,
+            'content_models' => $models['content_models'] ?? [],
+            'image_models' => $models['image_models'] ?? [],
+            'message' => 'Available models refreshed from Google.',
+        ]);
     }
 
     public function testGemini(Request $request, GeminiService $gemini)

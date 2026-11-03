@@ -3,17 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-
 use App\Models\Product;
 use App\Models\Category;
 use Inertia\Inertia;
-
 
 class ProductController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Product::query()->with('category')->active();
+        $query = Product::query()->with('category')->storefront();
 
         if ($request->search) {
             $query->where('name', 'like', '%' . $request->search . '%');
@@ -52,14 +50,15 @@ class ProductController extends Controller
 
     public function show($slug)
     {
-        $product = Product::where('slug', $slug)->active()->with('category')->firstOrFail();
+        $product = Product::where('slug', $slug)->storefront()->with('category')->firstOrFail();
         
         return Inertia::render('Products/Show', [
             'product' => $product,
             'relatedProducts' => Product::where('category_id', $product->category_id)
                 ->where('id', '!=', $product->id)
-                ->active()
-                ->limit(3)
+                ->storefront()
+                ->latest()
+                ->limit(4)
                 ->get(),
         ]);
     }

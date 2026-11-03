@@ -138,6 +138,16 @@ class ProductsController extends StateNotifier<ProductsState> {
       return false;
     }
   }
+
+  Future<bool> toggleMarketStatus(int id) async {
+    try {
+      await _repo.toggleMarketStatus(id);
+      await fetchProducts();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
 }
 
 final productsControllerProvider = StateNotifierProvider<ProductsController, ProductsState>((ref) {

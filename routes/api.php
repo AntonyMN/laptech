@@ -40,6 +40,16 @@ $apiRoutes = function () {
         Route::delete('/products/{id}', [ProductController::class, 'destroy']);
         Route::post('/products/{id}/archive', [ProductController::class, 'archive']);
         Route::post('/products/{id}/restore', [ProductController::class, 'restore']);
+        Route::post('/products/{id}/toggle-market', [ProductController::class, 'toggleMarketStatus']);
+
+        // AI Products Automation (Mobile)
+        Route::post('/products/ai/generate-batch', [\App\Http\Controllers\Api\AiProductController::class, 'generateBatch']);
+        Route::get('/products/ai/tasks/{task}', [\App\Http\Controllers\Api\AiProductController::class, 'getTaskStatus']);
+        Route::post('/products/ai/commit-batch', [\App\Http\Controllers\Api\AiProductController::class, 'commitBatch']);
+        Route::post('/products/ai/bulk-edit', [\App\Http\Controllers\Api\AiProductController::class, 'bulkEdit']);
+        Route::post('/products/ai/commit-bulk-edit', [\App\Http\Controllers\Api\AiProductController::class, 'commitBulkEdit']);
+        Route::post('/products/ai/regenerate-image', [\App\Http\Controllers\Api\AiProductController::class, 'regenerateImage']);
+        Route::post('/products/ai/regenerate-content', [\App\Http\Controllers\Api\AiProductController::class, 'regenerateContent']);
 
         // Product Categories
         Route::get('/categories', [ProductController::class, 'categories']);
@@ -82,6 +92,10 @@ $apiRoutes = function () {
         // Settings & System
         Route::get('/settings', [SettingController::class, 'index']);
         Route::post('/cache/clear', [SettingController::class, 'clearCache']);
+        Route::get('/settings/gemini', [SettingController::class, 'getGeminiSettings']);
+        Route::post('/settings/gemini', [SettingController::class, 'updateGeminiSettings']);
+        Route::post('/settings/gemini/refresh-models', [SettingController::class, 'refreshGeminiModels']);
+        Route::post('/settings/gemini/test', [SettingController::class, 'testGemini']);
     });
 };
 
