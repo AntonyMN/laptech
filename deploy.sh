@@ -80,6 +80,8 @@ $SSH_WRAP "$SERVER_USER@$SERVER_HOST" 'bash -s' <<'EOF'
     php artisan optimize
     sudo chown -R ubuntu:www-data /var/www/laptech
     sudo chmod -R ug+rwx /var/www/laptech/storage /var/www/laptech/bootstrap/cache
+    php artisan queue:restart || true
+    sudo supervisorctl restart laptech-worker:* laptech-reverb:* || true
     sudo systemctl reload php8.3-fpm
 EOF
 
