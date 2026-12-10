@@ -18,6 +18,89 @@ use App\Http\Controllers\Admin\AiProductController;
 Route::get('/', function () {
     $seo = \App\Support\SeoBuilder::forHome(request());
 
+    $diversifyProducts = function ($collection, int $limit, bool $distinctBrand = true) {
+        $picked = collect();
+        $usedImages = [];
+        $usedBrands = [];
+
+        foreach ($collection as $item) {
+            if ($picked->count() >= $limit) {
+                break;
+            }
+            $brand = strtoupper(strtok(trim((string) $item->name), ' '));
+            $img = (string) ($item->image ?? '');
+            if ($img && isset($usedImages[$img])) {
+                continue;
+            }
+            if ($distinctBrand && $brand && isset($usedBrands[$brand])) {
+                continue;
+            }
+            $picked->push($item);
+            if ($img) {
+                $usedImages[$img] = true;
+            }
+            if ($brand) {
+                $usedBrands[$brand] = true;
+            }
+        }
+
+        if ($picked->count() < $limit) {
+            foreach ($collection as $item) {
+                if ($picked->count() >= $limit) {
+                    break;
+                }
+                if ($picked->contains('id', $item->id)) {
+                    continue;
+                }
+                $img = (string) ($item->image ?? '');
+                if ($img && isset($usedImages[$img])) {
+                    continue;
+                }
+                $picked->push($item);
+                if ($img) {
+                    $usedImages[$img] = true;
+                }
+            }
+        }
+
+        return $picked->values();
+    };
+
+    $featuredCategories = \App\Models\Category::whereHas('products', function ($q) {
+        $q->storefront()->where('is_featured', true);
+    })
+    ->get()
+    ->map(function ($category) use ($diversifyProducts) {
+        $candidates = $category->products()
+            ->with('category')
+            ->storefront()
+            ->where('is_featured', true)
+            ->latest()
+            ->limit(80)
+            ->get();
+
+        $category->setRelation('products', $diversifyProducts($candidates, 4, true));
+        return $category;
+    });
+
+    // Build a balanced, round-robin, image-diverse Top Featured Products grid across categories
+    $featuredPool = collect();
+    $maxPerCat = $featuredCategories->max(fn ($c) => $c->products->count()) ?? 0;
+    for ($i = 0; $i < $maxPerCat; $i++) {
+        foreach ($featuredCategories as $cat) {
+            if (isset($cat->products[$i])) {
+                $featuredPool->push($cat->products[$i]);
+            }
+        }
+    }
+    $extraFeatured = \App\Models\Product::with('category')
+        ->storefront()
+        ->where('is_featured', true)
+        ->latest()
+        ->limit(30)
+        ->get();
+    $featuredProducts = $diversifyProducts($featuredPool->concat($extraFeatured)->unique('id'), 8, false);
+
     return Inertia::render('Welcome', [
         'seo' => $seo,
         'canLogin' => Route::has('login'),
@@ -33,26 +116,8 @@ Route::get('/', function () {
                 'cisco-ucs-c240-m5-server'
             ])
             ->get(),
-        'featuredProducts' => \App\Models\Product::with('category')
-            ->storefront()
-            ->where('is_featured', true)
-            ->latest()
-            ->limit(8)
-            ->get(),
-        'featuredCategories' => \App\Models\Category::whereHas('products', function($q) {
-                $q->storefront()->where('is_featured', true);
-            })
-            ->get()
-            ->map(function ($category) {
-                $category->setRelation('products', $category->products()
-                    ->with('category')
-                    ->storefront()
-                    ->where('is_featured', true)
-                    ->latest()
-                    ->limit(4)
-                    ->get());
-                return $category;
-            }),
+        'featuredProducts' => $featuredProducts,
+        'featuredCategories' => $featuredCategories,
         'hotDeals' => \App\Models\Product::with('category')
             ->storefront()
             ->latest()
