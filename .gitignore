@@ -29,3 +29,4 @@ Thumbs.db
 /mobile/.dart_tool/
 /mobile/build/
 *.apk
+/products/

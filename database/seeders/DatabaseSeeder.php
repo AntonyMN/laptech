@@ -133,6 +133,7 @@ class DatabaseSeeder extends Seeder
             GamingLaptopsSeeder::class,
             RefurbishedServersSeeder::class,
             LogitechAccessoriesSeeder::class,
+            XdoboSpeakersSeeder::class,
             SoftwareSeeder::class,
         ]);
     }
