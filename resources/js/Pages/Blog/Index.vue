@@ -10,15 +10,22 @@ const props = defineProps({
     posts: Object,
     categories: Array,
     currentCategory: String,
+    seo: Object,
 });
 
 const seo = computed(() => {
+    if (props.seo) {
+        return {
+            ...props.seo,
+            url: props.seo.canonical,
+        };
+    }
     const baseUrl = page.props.appUrl || '';
     return {
         title: 'Blog — Tech Tips, Guides & News | Laptech Solutions',
         description: 'Buying guides, tips and tech news to help you choose the right laptop, desktop and accessories. Expert insights from Laptech Solutions, Nairobi.',
         url: `${baseUrl}/blog`,
-        image: `${baseUrl}/favicon.png`,
+        image: `${baseUrl}/images/og-cover.jpg`,
     };
 });
 
@@ -29,16 +36,18 @@ const filterByCategory = (slug) => {
 
 <template>
     <Head :title="seo.title">
-        <meta name="description" :content="seo.description" />
-        <meta property="og:title" :content="seo.title" />
-        <meta property="og:description" :content="seo.description" />
-        <meta property="og:url" :content="seo.url" />
-        <meta property="og:image" :content="seo.image" />
-        <meta property="og:type" content="website" />
-        <meta name="twitter:card" content="summary_large_image" />
-        <meta name="twitter:title" :content="seo.title" />
-        <meta name="twitter:description" :content="seo.description" />
-        <meta name="twitter:image" :content="seo.image" />
+        <meta head-key="description" name="description" :content="seo.description" />
+        <meta head-key="robots" name="robots" content="index, follow" />
+        <link head-key="canonical" rel="canonical" :href="seo.url" />
+        <meta head-key="og:title" property="og:title" :content="seo.title" />
+        <meta head-key="og:description" property="og:description" :content="seo.description" />
+        <meta head-key="og:url" property="og:url" :content="seo.url" />
+        <meta head-key="og:image" property="og:image" :content="seo.image" />
+        <meta head-key="og:type" property="og:type" content="website" />
+        <meta head-key="twitter:card" name="twitter:card" content="summary_large_image" />
+        <meta head-key="twitter:title" name="twitter:title" :content="seo.title" />
+        <meta head-key="twitter:description" name="twitter:description" :content="seo.description" />
+        <meta head-key="twitter:image" name="twitter:image" :content="seo.image" />
     </Head>
 
     <div class="min-h-screen bg-page text-ink font-sans">
@@ -77,7 +86,7 @@ const filterByCategory = (slug) => {
             <div v-if="posts.data.length > 0" class="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
                 <Link v-for="post in posts.data" :key="post.id" :href="route('blog.show', post.slug)" class="group block bg-surface border border-line rounded-2xl overflow-hidden hover:border-red/40 hover:shadow-lg transition">
                     <div class="h-52 bg-surface-muted relative overflow-hidden">
-                        <img :src="post.featured_image || 'https://images.unsplash.com/photo-1550751827-4bd374c3f58b?auto=format&fit=crop&q=80&w=800'" class="w-full h-full object-cover group-hover:scale-105 transition duration-500" />
+                        <img :src="post.featured_image || 'https://images.unsplash.com/photo-1550751827-4bd374c3f58b?auto=format&fit=crop&q=80&w=800'" :alt="post.title" class="w-full h-full object-cover group-hover:scale-105 transition duration-500" />
                         <div class="absolute top-4 left-4">
                             <span class="px-3 py-1 bg-surface/90 backdrop-blur border border-line rounded-full text-[10px] font-bold text-red uppercase tracking-widest">
                                 {{ post.category?.name }}

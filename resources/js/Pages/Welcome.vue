@@ -7,16 +7,6 @@ import ProductCard from '../Components/ProductCard.vue';
 
 const page = usePage();
 
-const seo = computed(() => {
-    const baseUrl = page.props.appUrl || '';
-    return {
-        title: 'Laptech Solutions — Laptops, Desktops & IT Services in Nairobi',
-        description: 'Shop quality laptops, desktops, accessories and CCTV at Laptech Solutions, Nairobi. Certified refurbished & brand new, nationwide delivery, expert repair services.',
-        url: `${baseUrl}`,
-        image: `${baseUrl}/favicon.png`,
-    };
-});
-
 const props = defineProps({
     canLogin: Boolean,
     canRegister: Boolean,
@@ -26,6 +16,23 @@ const props = defineProps({
     featuredCategories: Array,
     hotDeals: Array,
     featuredServices: Array,
+    seo: Object,
+});
+
+const seo = computed(() => {
+    if (props.seo) {
+        return {
+            ...props.seo,
+            url: props.seo.canonical,
+        };
+    }
+    const baseUrl = page.props.appUrl || '';
+    return {
+        title: 'Laptech Solutions — Laptops, Servers, Speakers & IT Services in Nairobi',
+        description: 'Shop quality laptops, enterprise servers, XDOBO speakers, desktops, monitors, and expert IT services at Laptech Solutions, Nairobi. Nationwide delivery across Kenya.',
+        url: `${baseUrl}`,
+        image: `${baseUrl}/images/og-cover.jpg`,
+    };
 });
 
 const searchQuery = ref('');
@@ -84,6 +91,7 @@ const categoryIcons = {
     'Phones': 'fa-mobile-alt',
     'Networking': 'fa-network-wired',
     'Servers': 'fa-server',
+    'Audio Visual': 'fa-volume-up',
     'Storage': 'fa-hdd',
 };
 const iconFor = (name) => categoryIcons[name] || 'fa-microchip';
@@ -97,16 +105,18 @@ const searchProducts = () => {
 
 <template>
     <Head :title="seo.title">
-        <meta name="description" :content="seo.description" />
-        <meta property="og:title" :content="seo.title" />
-        <meta property="og:description" :content="seo.description" />
-        <meta property="og:url" :content="seo.url" />
-        <meta property="og:image" :content="seo.image" />
-        <meta property="og:type" content="website" />
-        <meta name="twitter:card" content="summary_large_image" />
-        <meta name="twitter:title" :content="seo.title" />
-        <meta name="twitter:description" :content="seo.description" />
-        <meta name="twitter:image" :content="seo.image" />
+        <meta head-key="description" name="description" :content="seo.description" />
+        <meta head-key="robots" name="robots" content="index, follow" />
+        <link head-key="canonical" rel="canonical" :href="seo.url" />
+        <meta head-key="og:title" property="og:title" :content="seo.title" />
+        <meta head-key="og:description" property="og:description" :content="seo.description" />
+        <meta head-key="og:url" property="og:url" :content="seo.url" />
+        <meta head-key="og:image" property="og:image" :content="seo.image" />
+        <meta head-key="og:type" property="og:type" content="website" />
+        <meta head-key="twitter:card" name="twitter:card" content="summary_large_image" />
+        <meta head-key="twitter:title" name="twitter:title" :content="seo.title" />
+        <meta head-key="twitter:description" name="twitter:description" :content="seo.description" />
+        <meta head-key="twitter:image" name="twitter:image" :content="seo.image" />
     </Head>
 
     <div class="min-h-screen bg-page text-ink font-sans selection:bg-red selection:text-white">
@@ -254,7 +264,7 @@ const searchProducts = () => {
                         <p class="text-white/60 mt-2 max-w-xl">Rack, tower and blade servers from Dell, HPE and Lenovo — configured, tested and backed by warranty.</p>
                     </div>
                     <Link
-                        :href="serverCategoryId ? route('products.index', { category: serverCategoryId }) : route('products.index')"
+                        :href="route('products.category', 'servers')"
                         class="shrink-0 inline-flex items-center gap-2 bg-red hover:bg-red-dark text-white px-6 py-3 rounded-full font-bold transition shadow-lg shadow-red/20"
                     >
                         Shop all servers <i class="fas fa-arrow-right"></i>
@@ -273,7 +283,7 @@ const searchProducts = () => {
                 <Link
                     v-for="cat in sortedCategories"
                     :key="cat.id"
-                    :href="route('products.index', { category: cat.id })"
+                    :href="route('products.category', cat.slug)"
                     class="group relative gradient-ring flex flex-col items-center justify-center gap-3 bg-surface border border-line rounded-2xl p-6 hover:border-red/40 hover:shadow-lg transition"
                 >
                     <div class="w-14 h-14 rounded-full bg-red/10 group-hover:bg-brand-gradient flex items-center justify-center transition">
@@ -292,7 +302,7 @@ const searchProducts = () => {
                         <h2 class="text-2xl font-heading font-extrabold">Featured {{ category.name }}</h2>
                         <div class="h-1 w-16 bg-red mt-2 rounded-full"></div>
                     </div>
-                    <Link :href="route('products.index', { category: category.id })" class="text-red font-bold text-sm hover:underline whitespace-nowrap">
+                    <Link :href="route('products.category', category.slug)" class="text-red font-bold text-sm hover:underline whitespace-nowrap">
                         View all <i class="fas fa-chevron-right ml-1 text-xs"></i>
                     </Link>
                 </div>

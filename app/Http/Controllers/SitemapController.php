@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\BlogPost;
+use App\Models\Category;
 use App\Models\Product;
 use App\Models\Service;
+use App\Support\SeoBuilder;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -58,7 +60,7 @@ class SitemapController extends Controller
             'priority' => '1.0',
         ];
 
-        $latestProductUpdate = Product::active()->max('updated_at');
+        $latestProductUpdate = Product::storefront()->max('updated_at');
         $urls[] = [
             'loc' => "{$baseUrl}/products",
             'lastmod' => $latestProductUpdate ? Carbon::parse($latestProductUpdate)->format('Y-m-d') : now()->format('Y-m-d'),
@@ -89,15 +91,27 @@ class SitemapController extends Controller
             'priority' => '0.7',
         ];
 
-        $urls[] = [
-            'loc' => "{$baseUrl}/compare",
-            'lastmod' => null,
-            'changefreq' => 'monthly',
-            'priority' => '0.5',
-        ];
+        // 2. Active Storefront Categories
+        $categories = Category::has('activeProducts')
+            ->withMax('activeProducts', 'updated_at')
+            ->orderBy('name')
+            ->get();
 
-        // 2. Dynamic Active Products
-        $products = Product::active()
+        foreach ($categories as $category) {
+            $lastmod = $category->active_products_max_updated_at
+                ? Carbon::parse($category->active_products_max_updated_at)->format('Y-m-d')
+                : optional($category->updated_at)->format('Y-m-d');
+
+            $urls[] = [
+                'loc' => "{$baseUrl}/products/category/{$category->slug}",
+                'lastmod' => $lastmod,
+                'changefreq' => 'daily',
+                'priority' => '0.8',
+            ];
+        }
+
+        // 3. Dynamic Storefront Products (non-archived AND in-market)
+        $products = Product::storefront()
             ->select('name', 'slug', 'image', 'is_featured', 'updated_at', 'created_at')
             ->orderBy('updated_at', 'desc')
             ->get();
@@ -116,7 +130,7 @@ class SitemapController extends Controller
             ];
         }
 
-        // 3. Dynamic Published Blog Posts
+        // 4. Dynamic Published Blog Posts
         $posts = BlogPost::where('is_published', true)
             ->select('title', 'slug', 'featured_image', 'published_at', 'updated_at', 'created_at')
             ->orderBy('published_at', 'desc')
@@ -136,7 +150,7 @@ class SitemapController extends Controller
             ];
         }
 
-        // 4. Dynamic Services
+        // 5. Dynamic Services
         $services = Service::select('name', 'slug', 'updated_at', 'created_at')
             ->orderBy('updated_at', 'desc')
             ->get();
@@ -162,17 +176,7 @@ class SitemapController extends Controller
      */
     protected function resolveBaseUrl(): string
     {
-        $host = request()->getHost();
-        if ($host && !str_contains($host, 'localhost') && !str_contains($host, '127.0.0.1')) {
-            return rtrim(request()->getSchemeAndHttpHost(), '/');
-        }
-
-        $appUrl = config('app.url');
-        if (!empty($appUrl) && !str_contains($appUrl, 'localhost')) {
-            return rtrim($appUrl, '/');
-        }
-
-        return 'https://laptech.co.ke';
+        return SeoBuilder::baseUrl(request());
     }
 
     /**

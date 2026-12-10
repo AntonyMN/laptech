@@ -19,7 +19,9 @@ const getMethodLabel = (method) => {
 </script>
 
 <template>
-    <Head title="Order Details — Laptech" />
+    <Head title="Order Details — Laptech Solutions">
+        <meta head-key="robots" name="robots" content="noindex, nofollow" />
+    </Head>
 
     <AuthenticatedLayout>
         <template #header>

@@ -36,10 +36,14 @@ const submitSearch = () => {
     if (searchQuery.value.trim()) {
         params.search = searchQuery.value;
     }
-    if (selectedCategory.value) {
-        params.category = selectedCategory.value;
-    }
-    router.get(route('products.index'), params);
+    const matchedCat = selectedCategory.value
+        ? categories.value.find((c) => c.id == selectedCategory.value)
+        : null;
+    const targetUrl = matchedCat
+        ? route('products.category', matchedCat.slug)
+        : route('products.index');
+
+    router.get(targetUrl, params);
     isMobileMenuOpen.value = false;
 };
 
@@ -211,14 +215,15 @@ const whatsapp = 'https://wa.me/254722964566';
 
                 <div class="flex flex-col gap-1 text-sm font-semibold">
                     <Link :href="route('products.index')" class="py-2 text-ink hover:text-red transition">All Products</Link>
-                    <button
+                    <Link
                         v-for="cat in categories"
                         :key="cat.id"
-                        @click="filterByCategory(cat.id)"
+                        :href="route('products.category', cat.slug)"
+                        @click="isMobileMenuOpen = false"
                         class="text-left py-2 text-muted hover:text-red transition"
                     >
                         {{ cat.name }}
-                    </button>
+                    </Link>
                     <Link :href="route('services.index')" class="py-2 text-ink hover:text-red transition">Services</Link>
                     <Link :href="route('blog.index')" class="py-2 text-ink hover:text-red transition">Blog</Link>
                     <Link :href="route('compare.index')" class="py-2 text-ink hover:text-red transition">Compare</Link>

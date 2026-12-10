@@ -16,7 +16,10 @@ use App\Http\Controllers\Admin\AiProductController;
 
 
 Route::get('/', function () {
+    $seo = \App\Support\SeoBuilder::forHome(request());
+
     return Inertia::render('Welcome', [
+        'seo' => $seo,
         'canLogin' => Route::has('login'),
         'canRegister' => Route::has('register'),
         'categories' => \App\Models\Category::has('activeProducts')->get(),
@@ -59,13 +62,14 @@ Route::get('/', function () {
             ->orderBy('service_category_id')
             ->orderBy('id')
             ->get(),
-    ]);
+    ])->withViewData(['seo' => $seo]);
 })->name('welcome');
 
 Route::get('/sitemap.xml', [\App\Http\Controllers\SitemapController::class, 'index'])->name('sitemap');
 Route::get('/sitemap', fn () => redirect()->route('sitemap', [], 301));
 
 Route::get('/products', [ProductController::class, 'index'])->name('products.index');
+Route::get('/products/category/{slug}', [ProductController::class, 'category'])->name('products.category');
 Route::get('/products/{slug}', [ProductController::class, 'show'])->name('products.show');
 
 Route::get('/services', [ServiceController::class, 'index'])->name('services.index');

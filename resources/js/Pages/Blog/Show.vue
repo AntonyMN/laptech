@@ -9,9 +9,16 @@ const page = usePage();
 const props = defineProps({
     post: Object,
     relatedPosts: Array,
+    seo: Object,
 });
 
 const seo = computed(() => {
+    if (props.seo) {
+        return {
+            ...props.seo,
+            url: props.seo.canonical,
+        };
+    }
     let baseUrl = page.props.appUrl || 'https://laptech.co.ke';
     if (baseUrl.includes('localhost') && typeof window !== 'undefined') {
         baseUrl = window.location.origin;
@@ -24,12 +31,12 @@ const seo = computed(() => {
 
     const imagePath = props.post.featured_image
         ? (props.post.featured_image.startsWith('/') ? props.post.featured_image : `/${props.post.featured_image}`)
-        : '/favicon.png';
+        : '/images/og-cover.jpg';
 
     const postImage = imagePath.startsWith('http') ? imagePath : `${baseUrl}${imagePath}`;
 
     return {
-        title: `${props.post.title} — Laptech Blog`,
+        title: `${props.post.title} — Laptech Solutions Blog`,
         description: props.post.excerpt?.substring(0, 160) || props.post.title,
         url: `${baseUrl}/blog/${props.post.slug}`,
         image: postImage,
@@ -39,16 +46,18 @@ const seo = computed(() => {
 
 <template>
     <Head :title="seo.title">
-        <meta name="description" :content="seo.description" />
-        <meta property="og:title" :content="seo.title" />
-        <meta property="og:description" :content="seo.description" />
-        <meta property="og:url" :content="seo.url" />
-        <meta property="og:image" :content="seo.image" />
-        <meta property="og:type" content="article" />
-        <meta name="twitter:card" content="summary_large_image" />
-        <meta name="twitter:title" :content="seo.title" />
-        <meta name="twitter:description" :content="seo.description" />
-        <meta name="twitter:image" :content="seo.image" />
+        <meta head-key="description" name="description" :content="seo.description" />
+        <meta head-key="robots" name="robots" content="index, follow" />
+        <link head-key="canonical" rel="canonical" :href="seo.url" />
+        <meta head-key="og:title" property="og:title" :content="seo.title" />
+        <meta head-key="og:description" property="og:description" :content="seo.description" />
+        <meta head-key="og:url" property="og:url" :content="seo.url" />
+        <meta head-key="og:image" property="og:image" :content="seo.image" />
+        <meta head-key="og:type" property="og:type" content="article" />
+        <meta head-key="twitter:card" name="twitter:card" content="summary_large_image" />
+        <meta head-key="twitter:title" name="twitter:title" :content="seo.title" />
+        <meta head-key="twitter:description" name="twitter:description" :content="seo.description" />
+        <meta head-key="twitter:image" name="twitter:image" :content="seo.image" />
     </Head>
 
     <div class="min-h-screen bg-page text-ink font-sans selection:bg-red selection:text-white">
@@ -74,7 +83,7 @@ const seo = computed(() => {
                     </div>
                 </div>
                 <div v-if="post.featured_image" class="max-w-4xl mx-auto px-6 pb-12">
-                    <img :src="post.featured_image" class="w-full rounded-2xl border border-line" />
+                    <img :src="post.featured_image" :alt="post.title" class="w-full rounded-2xl border border-line" />
                 </div>
             </header>
 
@@ -99,7 +108,7 @@ const seo = computed(() => {
                 <div class="grid md:grid-cols-3 gap-8">
                     <Link v-for="rp in relatedPosts" :key="rp.id" :href="route('blog.show', rp.slug)" class="group block">
                         <div class="h-44 bg-surface-muted rounded-2xl overflow-hidden mb-4 border border-line group-hover:border-red/40 transition">
-                            <img v-if="rp.featured_image" :src="rp.featured_image" class="w-full h-full object-cover group-hover:scale-105 transition duration-500" />
+                            <img v-if="rp.featured_image" :src="rp.featured_image" :alt="rp.title" class="w-full h-full object-cover group-hover:scale-105 transition duration-500" />
                         </div>
                         <h3 class="font-heading font-bold mb-1 group-hover:text-red transition leading-snug line-clamp-2">{{ rp.title }}</h3>
                         <p class="text-muted text-sm">{{ rp.category?.name }}</p>

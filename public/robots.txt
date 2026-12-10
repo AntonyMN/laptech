@@ -1,4 +1,11 @@
 User-agent: *
-Disallow:
+Disallow: /admin
+Disallow: /checkout
+Disallow: /orders
+Disallow: /cart
+Disallow: /dashboard
+Disallow: /profile
+Disallow: /wishlist
+Disallow: /compare
 
 Sitemap: https://laptech.co.ke/sitemap.xml

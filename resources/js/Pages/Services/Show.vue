@@ -8,15 +8,22 @@ const page = usePage();
 
 const props = defineProps({
     service: Object,
+    seo: Object,
 });
 
 const seo = computed(() => {
+    if (props.seo) {
+        return {
+            ...props.seo,
+            url: props.seo.canonical,
+        };
+    }
     const baseUrl = page.props.appUrl || '';
     return {
-        title: `${props.service.name} — Laptech IT Services`,
-        description: props.service.description?.substring(0, 160) || `Professional ${props.service.name} services by certified Laptech technicians in Nairobi, Kenya.`,
+        title: `${props.service.name} — Laptech Solutions IT Services`,
+        description: props.service.description?.substring(0, 160) || `Professional ${props.service.name} services by certified Laptech Solutions technicians in Nairobi, Kenya.`,
         url: `${baseUrl}/services/${props.service.slug}`,
-        image: `${baseUrl}/favicon.png`,
+        image: `${baseUrl}/images/og-cover.jpg`,
     };
 });
 
@@ -45,16 +52,18 @@ const submitQuote = () => {
 
 <template>
     <Head :title="seo.title">
-        <meta name="description" :content="seo.description" />
-        <meta property="og:title" :content="seo.title" />
-        <meta property="og:description" :content="seo.description" />
-        <meta property="og:url" :content="seo.url" />
-        <meta property="og:image" :content="seo.image" />
-        <meta property="og:type" content="website" />
-        <meta name="twitter:card" content="summary_large_image" />
-        <meta name="twitter:title" :content="seo.title" />
-        <meta name="twitter:description" :content="seo.description" />
-        <meta name="twitter:image" :content="seo.image" />
+        <meta head-key="description" name="description" :content="seo.description" />
+        <meta head-key="robots" name="robots" content="index, follow" />
+        <link head-key="canonical" rel="canonical" :href="seo.url" />
+        <meta head-key="og:title" property="og:title" :content="seo.title" />
+        <meta head-key="og:description" property="og:description" :content="seo.description" />
+        <meta head-key="og:url" property="og:url" :content="seo.url" />
+        <meta head-key="og:image" property="og:image" :content="seo.image" />
+        <meta head-key="og:type" property="og:type" content="website" />
+        <meta head-key="twitter:card" name="twitter:card" content="summary_large_image" />
+        <meta head-key="twitter:title" name="twitter:title" :content="seo.title" />
+        <meta head-key="twitter:description" name="twitter:description" :content="seo.description" />
+        <meta head-key="twitter:image" name="twitter:image" :content="seo.image" />
     </Head>
 
     <div class="min-h-screen bg-page text-ink font-sans selection:bg-red selection:text-white">

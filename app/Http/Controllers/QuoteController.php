@@ -11,9 +11,12 @@ class QuoteController extends Controller
 {
     public function create()
     {
+        $seo = \App\Support\SeoBuilder::forQuotes();
+
         return \Inertia\Inertia::render('Quotes/Create', [
             'services' => \App\Models\Service::all(),
-        ]);
+            'seo' => $seo,
+        ])->withViewData(['seo' => $seo]);
     }
 
     public function store(Request $request)

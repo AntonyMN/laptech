@@ -23,7 +23,9 @@ const submit = () => {
 
 <template>
     <GuestLayout>
-        <Head title="Forgot password — Laptech" />
+        <Head title="Forgot password — Laptech Solutions">
+            <meta head-key="robots" name="robots" content="noindex, nofollow" />
+        </Head>
 
         <div class="mb-8">
             <h2 class="text-2xl font-heading font-extrabold">Forgot your <span class="text-red">password?</span></h2>

@@ -53,10 +53,7 @@ const categories = computed(() => page.props.navCategories || []);
                     Your trusted store for laptops, desktops, accessories and expert IT services in Nairobi. Quality hardware, honest prices, reliable support.
                 </p>
                 <div class="flex gap-3">
-                    <a href="#" class="w-9 h-9 rounded-full bg-white/10 hover:bg-red flex items-center justify-center transition"><i class="fab fa-facebook-f text-sm"></i></a>
-                    <a href="#" class="w-9 h-9 rounded-full bg-white/10 hover:bg-red flex items-center justify-center transition"><i class="fab fa-instagram text-sm"></i></a>
-                    <a href="#" class="w-9 h-9 rounded-full bg-white/10 hover:bg-red flex items-center justify-center transition"><i class="fab fa-tiktok text-sm"></i></a>
-                    <a href="https://wa.me/254722964566" target="_blank" rel="noopener" class="w-9 h-9 rounded-full bg-white/10 hover:bg-red flex items-center justify-center transition"><i class="fab fa-whatsapp text-sm"></i></a>
+                    <a href="https://wa.me/254722964566" target="_blank" rel="noopener noreferrer" aria-label="Chat with Laptech Solutions on WhatsApp" class="w-9 h-9 rounded-full bg-white/10 hover:bg-red flex items-center justify-center transition"><i class="fab fa-whatsapp text-sm"></i></a>
                 </div>
             </div>
 
@@ -65,7 +62,7 @@ const categories = computed(() => page.props.navCategories || []);
                 <ul class="space-y-3 text-sm">
                     <li><Link :href="route('products.index')" class="hover:text-red transition">All Products</Link></li>
                     <li v-for="cat in categories.slice(0, 5)" :key="cat.id">
-                        <Link :href="route('products.index', { category: cat.id })" class="hover:text-red transition">{{ cat.name }}</Link>
+                        <Link :href="route('products.category', cat.slug)" class="hover:text-red transition">{{ cat.name }}</Link>
                     </li>
                 </ul>
             </div>

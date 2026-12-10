@@ -14,9 +14,16 @@ const page = usePage();
 const props = defineProps({
     product: Object,
     relatedProducts: Array,
+    seo: Object,
 });
 
 const seo = computed(() => {
+    if (props.seo) {
+        return {
+            ...props.seo,
+            url: props.seo.canonical,
+        };
+    }
     let baseUrl = page.props.appUrl || 'https://laptech.co.ke';
     if (baseUrl.includes('localhost') && typeof window !== 'undefined') {
         baseUrl = window.location.origin;
@@ -29,7 +36,7 @@ const seo = computed(() => {
 
     const imagePath = props.product.image
         ? (props.product.image.startsWith('/') ? props.product.image : `/${props.product.image}`)
-        : '/favicon.png';
+        : '/images/og-cover.jpg';
 
     const productImage = imagePath.startsWith('http') ? imagePath : `${baseUrl}${imagePath}`;
 
@@ -65,16 +72,18 @@ const getStatusClasses = (status) => {
 
 <template>
     <Head :title="seo.title">
-        <meta name="description" :content="seo.description" />
-        <meta property="og:title" :content="seo.title" />
-        <meta property="og:description" :content="seo.description" />
-        <meta property="og:url" :content="seo.url" />
-        <meta property="og:image" :content="seo.image" />
-        <meta property="og:type" content="product" />
-        <meta name="twitter:card" content="summary_large_image" />
-        <meta name="twitter:title" :content="seo.title" />
-        <meta name="twitter:description" :content="seo.description" />
-        <meta name="twitter:image" :content="seo.image" />
+        <meta head-key="description" name="description" :content="seo.description" />
+        <meta head-key="robots" name="robots" content="index, follow" />
+        <link head-key="canonical" rel="canonical" :href="seo.url" />
+        <meta head-key="og:title" property="og:title" :content="seo.title" />
+        <meta head-key="og:description" property="og:description" :content="seo.description" />
+        <meta head-key="og:url" property="og:url" :content="seo.url" />
+        <meta head-key="og:image" property="og:image" :content="seo.image" />
+        <meta head-key="og:type" property="og:type" content="product" />
+        <meta head-key="twitter:card" name="twitter:card" content="summary_large_image" />
+        <meta head-key="twitter:title" name="twitter:title" :content="seo.title" />
+        <meta head-key="twitter:description" name="twitter:description" :content="seo.description" />
+        <meta head-key="twitter:image" name="twitter:image" :content="seo.image" />
     </Head>
 
     <div class="min-h-screen bg-page text-ink font-sans selection:bg-red selection:text-white">
@@ -85,6 +94,10 @@ const getStatusClasses = (status) => {
                 <Link :href="route('welcome')" class="hover:text-red">Home</Link>
                 <span class="mx-2">/</span>
                 <Link :href="route('products.index')" class="hover:text-red">Shop</Link>
+                <template v-if="product.category">
+                    <span class="mx-2">/</span>
+                    <Link :href="route('products.category', product.category.slug)" class="hover:text-red">{{ product.category.name }}</Link>
+                </template>
                 <span class="mx-2">/</span>
                 <span class="text-ink font-semibold">{{ product.name }}</span>
             </nav>
@@ -108,7 +121,7 @@ const getStatusClasses = (status) => {
                             :class="activeImage === img ? 'border-red' : 'border-line opacity-60 hover:opacity-100'"
                             class="aspect-square bg-surface border rounded-lg cursor-pointer transition overflow-hidden"
                         >
-                            <img :src="img" class="w-full h-full object-cover" />
+                            <img :src="img" :alt="`${product.name} view ${idx + 1}`" class="w-full h-full object-cover" />
                         </div>
                     </div>
                 </div>

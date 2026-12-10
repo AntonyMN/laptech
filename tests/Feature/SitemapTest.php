@@ -78,8 +78,43 @@ class SitemapTest extends TestCase
 
         $this->assertNotFalse($xml, 'Sitemap output is not valid XML');
         $this->assertStringContainsString('lenovo-thinkpad-x1-carbon', $content);
+        $this->assertStringContainsString('/products/category/laptops', $content);
         $this->assertStringContainsString('top-laptops-for-developers-2026', $content);
         $this->assertStringContainsString('laptop-dust-cleaning', $content);
+        $this->assertStringNotContainsString('/compare', $content);
+    }
+
+    public function test_sitemap_excludes_out_of_market_products(): void
+    {
+        $category = Category::create([
+            'name' => 'Audio Visual',
+            'slug' => 'audio-visual',
+        ]);
+
+        Product::create([
+            'category_id' => $category->id,
+            'name' => 'XDOBO X8 Max',
+            'slug' => 'xdobo-x8-max',
+            'description' => '100W Bluetooth speaker',
+            'price' => 12100,
+            'is_archived' => false,
+            'is_out_of_market' => false,
+        ]);
+
+        Product::create([
+            'category_id' => $category->id,
+            'name' => 'Discontinued Speaker',
+            'slug' => 'discontinued-speaker',
+            'description' => 'Old model',
+            'price' => 5000,
+            'is_archived' => false,
+            'is_out_of_market' => true,
+        ]);
+
+        $res = $this->get('/sitemap.xml');
+        $res->assertOk();
+        $this->assertStringContainsString('xdobo-x8-max', $res->getContent());
+        $this->assertStringNotContainsString('discontinued-speaker', $res->getContent());
     }
 
     public function test_sitemap_automatically_updates_when_product_is_added_or_archived(): void

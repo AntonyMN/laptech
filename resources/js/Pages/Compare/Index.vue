@@ -34,12 +34,13 @@ const clear = () => {
 
 <template>
     <Head :title="seo.title">
-        <meta name="description" :content="seo.description" />
-        <meta property="og:title" :content="seo.title" />
-        <meta property="og:description" :content="seo.description" />
-        <meta property="og:url" :content="seo.url" />
-        <meta property="og:image" :content="seo.image" />
-        <meta property="og:type" content="website" />
+        <meta head-key="description" name="description" :content="seo.description" />
+        <meta head-key="robots" name="robots" content="noindex, nofollow" />
+        <meta head-key="og:title" property="og:title" :content="seo.title" />
+        <meta head-key="og:description" property="og:description" :content="seo.description" />
+        <meta head-key="og:url" property="og:url" :content="seo.url" />
+        <meta head-key="og:image" property="og:image" :content="seo.image" />
+        <meta head-key="og:type" property="og:type" content="website" />
     </Head>
 
     <div class="min-h-screen bg-page text-ink font-sans">
@@ -77,7 +78,7 @@ const clear = () => {
                                     <button @click="remove(product.id)" class="absolute top-3 right-3 w-8 h-8 rounded-full bg-red/10 text-red hover:bg-red hover:text-white transition flex items-center justify-center">
                                         <i class="fas fa-times text-xs"></i>
                                     </button>
-                                    <img :src="product.image" class="h-28 object-contain mb-4 mx-auto" />
+                                    <img :src="product.image" :alt="product.name" class="h-28 object-contain mb-4 mx-auto" />
                                     <h3 class="font-bold text-center leading-tight text-ink">{{ product.name }}</h3>
                                     <p class="text-red font-extrabold text-center mt-2 font-heading">{{ $currency(product.price) }}</p>
                                 </th>

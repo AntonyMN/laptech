@@ -7,20 +7,29 @@ import ProductCard from '../../Components/ProductCard.vue';
 
 const page = usePage();
 
-const seo = computed(() => {
-    const baseUrl = page.props.appUrl || '';
-    return {
-        title: 'Shop Laptops, Desktops & Accessories | Laptech Solutions',
-        description: 'Browse quality laptops, desktops, accessories and CCTV from Laptech Solutions Nairobi. Brand new & certified refurbished with nationwide delivery.',
-        url: `${baseUrl}/products`,
-        image: `${baseUrl}/favicon.png`,
-    };
-});
-
 const props = defineProps({
     products: Object,
     categories: Array,
+    activeCategory: Object,
     filters: Object,
+    seo: Object,
+});
+
+const seo = computed(() => {
+    if (props.seo) {
+        return {
+            ...props.seo,
+            url: props.seo.canonical,
+        };
+    }
+    const baseUrl = page.props.appUrl || '';
+    return {
+        title: 'Shop Laptops, Servers, Audio & Accessories | Laptech Solutions',
+        description: 'Browse brand new and certified refurbished laptops, enterprise servers, speakers, and accessories from Laptech Solutions Nairobi.',
+        url: `${baseUrl}/products`,
+        robots: 'index, follow',
+        image: `${baseUrl}/images/og-cover.jpg`,
+    };
 });
 
 const search = ref(props.filters.search || '');
@@ -41,14 +50,19 @@ const sortOptions = [
 ];
 
 const applyFilters = () => {
-    router.get(route('products.index'), {
-        search: search.value,
-        category: category.value,
-        status: status.value,
-        min_price: min_price.value,
-        max_price: max_price.value,
-        sort: sort.value,
-    }, {
+    const params = {};
+    if (search.value) params.search = search.value;
+    if (status.value) params.status = status.value;
+    if (min_price.value) params.min_price = min_price.value;
+    if (max_price.value) params.max_price = max_price.value;
+    if (sort.value && sort.value !== 'latest') params.sort = sort.value;
+
+    const matchedCat = category.value ? props.categories?.find((c) => c.id == category.value) : null;
+    const targetUrl = matchedCat
+        ? route('products.category', matchedCat.slug)
+        : route('products.index');
+
+    router.get(targetUrl, params, {
         preserveState: true,
         replace: true,
     });
@@ -67,16 +81,18 @@ const clearFilters = () => {
 
 <template>
     <Head :title="seo.title">
-        <meta name="description" :content="seo.description" />
-        <meta property="og:title" :content="seo.title" />
-        <meta property="og:description" :content="seo.description" />
-        <meta property="og:url" :content="seo.url" />
-        <meta property="og:image" :content="seo.image" />
-        <meta property="og:type" content="website" />
-        <meta name="twitter:card" content="summary_large_image" />
-        <meta name="twitter:title" :content="seo.title" />
-        <meta name="twitter:description" :content="seo.description" />
-        <meta name="twitter:image" :content="seo.image" />
+        <meta head-key="description" name="description" :content="seo.description" />
+        <meta head-key="robots" name="robots" :content="seo.robots || 'index, follow'" />
+        <link head-key="canonical" rel="canonical" :href="seo.url" />
+        <meta head-key="og:title" property="og:title" :content="seo.title" />
+        <meta head-key="og:description" property="og:description" :content="seo.description" />
+        <meta head-key="og:url" property="og:url" :content="seo.url" />
+        <meta head-key="og:image" property="og:image" :content="seo.image" />
+        <meta head-key="og:type" property="og:type" content="website" />
+        <meta head-key="twitter:card" name="twitter:card" content="summary_large_image" />
+        <meta head-key="twitter:title" name="twitter:title" :content="seo.title" />
+        <meta head-key="twitter:description" name="twitter:description" :content="seo.description" />
+        <meta head-key="twitter:image" name="twitter:image" :content="seo.image" />
     </Head>
 
     <div class="min-h-screen bg-page text-ink font-sans selection:bg-red selection:text-white">
@@ -88,9 +104,15 @@ const clearFilters = () => {
                 <nav class="text-xs text-muted mb-3">
                     <Link :href="route('welcome')" class="hover:text-red">Home</Link>
                     <span class="mx-2">/</span>
-                    <span class="text-ink font-semibold">Shop</span>
+                    <Link v-if="activeCategory" :href="route('products.index')" class="hover:text-red">Shop</Link>
+                    <span v-else class="text-ink font-semibold">Shop</span>
+                    <template v-if="activeCategory">
+                        <span class="mx-2">/</span>
+                        <span class="text-ink font-semibold">{{ activeCategory.name }}</span>
+                    </template>
                 </nav>
-                <h1 class="text-3xl font-heading font-extrabold">All Products</h1>
+                <h1 class="text-3xl font-heading font-extrabold">{{ activeCategory ? activeCategory.name : 'All Products' }}</h1>
+                <p v-if="activeCategory?.description" class="text-sm text-muted mt-1">{{ activeCategory.description }}</p>
                 <div class="relative mt-6 max-w-xl">
                     <input
                         v-model="search"

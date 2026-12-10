@@ -6,18 +6,25 @@ import Footer from '../../Components/Footer.vue';
 
 const page = usePage();
 
+const props = defineProps({
+    services: Array,
+    seo: Object,
+});
+
 const seo = computed(() => {
+    if (props.seo) {
+        return {
+            ...props.seo,
+            url: props.seo.canonical,
+        };
+    }
     const baseUrl = page.props.appUrl || '';
     return {
         title: 'Request a Quote — Laptech Solutions',
         description: 'Get a custom quote for hardware and IT services from Laptech Solutions, Nairobi. Our team responds within 24 hours.',
         url: `${baseUrl}/quotes/create`,
-        image: `${baseUrl}/favicon.png`,
+        image: `${baseUrl}/images/og-cover.jpg`,
     };
-});
-
-defineProps({
-    services: Array,
 });
 
 const form = useForm({
@@ -48,16 +55,18 @@ const submitQuote = () => {
 
 <template>
     <Head :title="seo.title">
-        <meta name="description" :content="seo.description" />
-        <meta property="og:title" :content="seo.title" />
-        <meta property="og:description" :content="seo.description" />
-        <meta property="og:url" :content="seo.url" />
-        <meta property="og:image" :content="seo.image" />
-        <meta property="og:type" content="website" />
-        <meta name="twitter:card" content="summary_large_image" />
-        <meta name="twitter:title" :content="seo.title" />
-        <meta name="twitter:description" :content="seo.description" />
-        <meta name="twitter:image" :content="seo.image" />
+        <meta head-key="description" name="description" :content="seo.description" />
+        <meta head-key="robots" name="robots" content="index, follow" />
+        <link head-key="canonical" rel="canonical" :href="seo.url" />
+        <meta head-key="og:title" property="og:title" :content="seo.title" />
+        <meta head-key="og:description" property="og:description" :content="seo.description" />
+        <meta head-key="og:url" property="og:url" :content="seo.url" />
+        <meta head-key="og:image" property="og:image" :content="seo.image" />
+        <meta head-key="og:type" property="og:type" content="website" />
+        <meta head-key="twitter:card" name="twitter:card" content="summary_large_image" />
+        <meta head-key="twitter:title" name="twitter:title" :content="seo.title" />
+        <meta head-key="twitter:description" name="twitter:description" :content="seo.description" />
+        <meta head-key="twitter:image" name="twitter:image" :content="seo.image" />
     </Head>
 
     <div class="min-h-screen bg-page text-ink font-sans selection:bg-red selection:text-white">

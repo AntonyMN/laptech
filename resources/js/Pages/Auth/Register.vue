@@ -22,7 +22,9 @@ const submit = () => {
 
 <template>
     <GuestLayout>
-        <Head title="Create account — Laptech" />
+        <Head title="Create account — Laptech Solutions">
+            <meta head-key="robots" name="robots" content="noindex, nofollow" />
+        </Head>
 
         <div class="mb-8">
             <h2 class="text-2xl font-heading font-extrabold">Create an <span class="text-red">account</span></h2>

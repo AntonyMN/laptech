@@ -31,7 +31,9 @@ const submit = () => {
 
 <template>
     <GuestLayout>
-        <Head title="Log in — Laptech" />
+        <Head title="Log in — Laptech Solutions">
+            <meta head-key="robots" name="robots" content="noindex, nofollow" />
+        </Head>
 
         <div class="mb-8">
             <h2 class="text-2xl font-heading font-extrabold">Welcome <span class="text-red">back</span></h2>

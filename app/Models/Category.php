@@ -22,4 +22,10 @@ class Category extends Model
     {
         return $this->hasMany(Product::class)->where('is_archived', false)->where('is_out_of_market', false);
     }
+
+    protected static function booted(): void
+    {
+        static::saved(fn () => \App\Http\Controllers\SitemapController::clearCache());
+        static::deleted(fn () => \App\Http\Controllers\SitemapController::clearCache());
+    }
 }

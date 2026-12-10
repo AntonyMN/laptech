@@ -23,7 +23,9 @@ const verificationLinkSent = computed(
 
 <template>
     <GuestLayout>
-        <Head title="Verify email — Laptech" />
+        <Head title="Verify email — Laptech Solutions">
+            <meta head-key="robots" name="robots" content="noindex, nofollow" />
+        </Head>
 
         <div class="mb-8">
             <h2 class="text-2xl font-heading font-extrabold">Verify your <span class="text-red">email</span></h2>

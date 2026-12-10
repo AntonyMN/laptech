@@ -33,7 +33,9 @@ const submit = () => {
 
 <template>
     <GuestLayout>
-        <Head title="Reset password — Laptech" />
+        <Head title="Reset password — Laptech Solutions">
+            <meta head-key="robots" name="robots" content="noindex, nofollow" />
+        </Head>
 
         <div class="mb-8">
             <h2 class="text-2xl font-heading font-extrabold">Reset <span class="text-red">password</span></h2>

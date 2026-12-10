@@ -2,14 +2,45 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use App\Models\Product;
 use App\Models\Category;
+use App\Models\Product;
+use App\Support\SeoBuilder;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 
 class ProductController extends Controller
 {
     public function index(Request $request)
+    {
+        // Redirect bare ?category=<id> URLs (with no other active facets) to clean category slug URLs
+        if (
+            $request->filled('category')
+            && !$request->filled('search')
+            && !$request->filled('status')
+            && !$request->filled('min_price')
+            && !$request->filled('max_price')
+            && (!$request->filled('sort') || $request->input('sort') === 'latest')
+        ) {
+            $cat = Category::find($request->input('category'));
+            if ($cat) {
+                $query = $request->filled('page') ? ['page' => $request->input('page')] : [];
+                return redirect()->route('products.category', array_merge(['slug' => $cat->slug], $query), 301);
+            }
+        }
+
+        $activeCategory = $request->filled('category') ? Category::find($request->input('category')) : null;
+
+        return $this->renderCatalog($request, $activeCategory);
+    }
+
+    public function category(string $slug, Request $request)
+    {
+        $activeCategory = Category::where('slug', $slug)->firstOrFail();
+
+        return $this->renderCatalog($request, $activeCategory);
+    }
+
+    protected function renderCatalog(Request $request, ?Category $activeCategory = null)
     {
         $query = Product::query()->with('category')->storefront();
 
@@ -17,7 +48,9 @@ class ProductController extends Controller
             $query->where('name', 'like', '%' . $request->search . '%');
         }
 
-        if ($request->category) {
+        if ($activeCategory) {
+            $query->where('category_id', $activeCategory->id);
+        } elseif ($request->category) {
             $query->where('category_id', $request->category);
         }
 
@@ -41,17 +74,27 @@ class ProductController extends Controller
             default => $query->latest(),
         };
 
+        $filters = $request->only(['search', 'category', 'status', 'min_price', 'max_price', 'sort']);
+        if ($activeCategory) {
+            $filters['category'] = $activeCategory->id;
+        }
+
+        $seo = SeoBuilder::forProducts($activeCategory, $request);
+
         return Inertia::render('Products/Index', [
             'products' => $query->paginate(12)->withQueryString(),
             'categories' => Category::has('activeProducts')->get(),
-            'filters' => $request->only(['search', 'category', 'status', 'min_price', 'max_price', 'sort']),
-        ]);
+            'activeCategory' => $activeCategory,
+            'filters' => $filters,
+            'seo' => $seo,
+        ])->withViewData(['seo' => $seo]);
     }
 
     public function show($slug)
     {
         $product = Product::where('slug', $slug)->storefront()->with('category')->firstOrFail();
-        
+        $seo = SeoBuilder::forProduct($product);
+
         return Inertia::render('Products/Show', [
             'product' => $product,
             'relatedProducts' => Product::where('category_id', $product->category_id)
@@ -60,6 +103,7 @@ class ProductController extends Controller
                 ->latest()
                 ->limit(4)
                 ->get(),
-        ]);
+            'seo' => $seo,
+        ])->withViewData(['seo' => $seo]);
     }
 }

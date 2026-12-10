@@ -1,3 +1,6 @@
+@php
+    $seo = $seo ?? \App\Support\SeoBuilder::forRequest(request());
+@endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
     <head>
@@ -15,33 +18,33 @@
             })();
         </script>
 
-        <title inertia>{{ config('app.name', 'Laptech') }} — Innovative Tech Hub</title>
+        <title inertia>{{ $seo['title'] }}</title>
 
-        <!-- Preloaded SEO Meta (defaults for crawlers before JS executes) -->
-        <meta name="description" content="Laptech is your premier gateway to elite hardware and precision technical services in Nairobi, Kenya. Enterprise servers, networking, security, and expert IT solutions.">
-        <meta name="keywords" content="Laptech, IT hardware, enterprise servers, networking equipment, IT services, Nairobi, Kenya, tech solutions, Dell, HPE, computer repair">
-        <meta name="author" content="Laptech">
-        <meta name="robots" content="index, follow">
+        <!-- Dynamic Server-Side SEO Meta (overridden cleanly via head-key on Inertia navigation) -->
+        <meta inertia="description" name="description" content="{{ $seo['description'] }}">
+        @if (!empty($seo['keywords']))
+        <meta inertia="keywords" name="keywords" content="{{ $seo['keywords'] }}">
+        @endif
+        <meta name="author" content="Laptech Solutions">
+        <meta inertia="robots" name="robots" content="{{ $seo['robots'] ?? 'index, follow' }}">
         <meta name="theme-color" content="#1A1A1A">
-        <link rel="canonical" href="{{ url()->current() }}">
+        <link inertia="canonical" rel="canonical" href="{{ $seo['canonical'] }}">
 
-        <!-- Open Graph (defaults — overridden per-page by Inertia <Head>) -->
-        <meta property="og:site_name" content="Laptech — Innovative Tech Hub">
+        <!-- Open Graph -->
+        <meta property="og:site_name" content="Laptech Solutions">
         <meta property="og:locale" content="{{ str_replace('_', '-', app()->getLocale()) }}">
-        <meta property="og:type" content="website">
-        <meta property="og:title" content="Laptech — Innovative Tech Hub">
-        <meta property="og:description" content="Your premier gateway to elite hardware and precision technical services. Enterprise servers, networking, security, and expert IT solutions in Nairobi, Kenya.">
-        <meta property="og:url" content="{{ url()->current() }}">
-        <meta property="og:image" content="{{ asset('favicon.png') }}">
-        <meta property="og:image:width" content="512">
-        <meta property="og:image:height" content="512">
-        <meta property="og:image:alt" content="Laptech Logo">
+        <meta inertia="og:type" property="og:type" content="{{ $seo['ogType'] ?? 'website' }}">
+        <meta inertia="og:title" property="og:title" content="{{ $seo['title'] }}">
+        <meta inertia="og:description" property="og:description" content="{{ $seo['description'] }}">
+        <meta inertia="og:url" property="og:url" content="{{ $seo['canonical'] }}">
+        <meta inertia="og:image" property="og:image" content="{{ $seo['image'] }}">
+        <meta inertia="og:image:alt" property="og:image:alt" content="{{ $seo['title'] }}">
 
-        <!-- Twitter Card (defaults) -->
-        <meta name="twitter:card" content="summary_large_image">
-        <meta name="twitter:title" content="Laptech — Innovative Tech Hub">
-        <meta name="twitter:description" content="Elite hardware and precision technical services. Enterprise servers, networking, security, and IT solutions in Nairobi, Kenya.">
-        <meta name="twitter:image" content="{{ asset('favicon.png') }}">
+        <!-- Twitter Card -->
+        <meta inertia="twitter:card" name="twitter:card" content="summary_large_image">
+        <meta inertia="twitter:title" name="twitter:title" content="{{ $seo['title'] }}">
+        <meta inertia="twitter:description" name="twitter:description" content="{{ $seo['description'] }}">
+        <meta inertia="twitter:image" name="twitter:image" content="{{ $seo['image'] }}">
 
         <!-- Favicon -->
         <link rel="icon" type="image/png" href="/favicon.png">
@@ -53,29 +56,9 @@
         <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
 
         <!-- JSON-LD Structured Data -->
-        <script type="application/ld+json">
-        {
-            "@@context": "https://schema.org",
-            "@type": "Organization",
-            "name": "Laptech",
-            "url": "{{ config('app.url') }}",
-            "logo": "{{ asset(ltrim(\App\Models\Setting::get('logo_url', '/images/logo.png'), '/')) }}",
-            "description": "Premier gateway to elite hardware and precision technical services in Nairobi, Kenya.",
-            "address": {
-                "@type": "PostalAddress",
-                "streetAddress": "Lyric House, 7th Floor, Kimathi Street",
-                "addressLocality": "Nairobi",
-                "addressCountry": "KE"
-            },
-            "contactPoint": {
-                "@type": "ContactPoint",
-                "telephone": "+254-700-000-000",
-                "contactType": "sales",
-                "email": "specialists@laptech.co.ke"
-            },
-            "sameAs": []
-        }
-        </script>
+        @foreach ($seo['schemas'] ?? [] as $schema)
+        <script type="application/ld+json">{!! json_encode($schema, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}</script>
+        @endforeach
 
         <!-- Scripts -->
         @routes

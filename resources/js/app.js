@@ -23,10 +23,13 @@ toastr.options = {
     "positionClass": "toast-top-right",
 };
 
-const appName = import.meta.env.VITE_APP_NAME || 'Laptech';
+const appName = import.meta.env.VITE_APP_NAME || 'Laptech Solutions';
 
 createInertiaApp({
-    title: (title) => `${title} - ${appName}`,
+    title: (title) => {
+        if (!title) return appName;
+        return title.toLowerCase().includes('laptech') ? title : `${title} — ${appName}`;
+    },
     resolve: (name) =>
         resolvePageComponent(
             `./Pages/${name}.vue`,
