@@ -101,21 +101,33 @@ Route::get('/', function () {
         ->get();
     $featuredProducts = $diversifyProducts($featuredPool->concat($extraFeatured)->unique('id'), 8, false);
 
+    $preferredServerSlugs = [
+        'dell-poweredge-r760-rack-server',
+        'hpe-proliant-dl380-gen11-server',
+        'cisco-ucs-c240-m5-server',
+        'cisco-server-ucs-c240-m5',
+        'dell-poweredge-t160-tower-server',
+        'hpe-proliant-ml110-gen-10',
+    ];
+    $preferredServers = \App\Models\Product::with('category')
+        ->storefront()
+        ->whereHas('category', fn ($q) => $q->where('name', 'Servers'))
+        ->whereIn('slug', $preferredServerSlugs)
+        ->get();
+    $fallbackServers = \App\Models\Product::with('category')
+        ->storefront()
+        ->whereHas('category', fn ($q) => $q->where('name', 'Servers'))
+        ->latest()
+        ->limit(15)
+        ->get();
+    $serverProducts = $diversifyProducts($preferredServers->concat($fallbackServers)->unique('id'), 4, false);
+
     return Inertia::render('Welcome', [
         'seo' => $seo,
         'canLogin' => Route::has('login'),
         'canRegister' => Route::has('register'),
         'categories' => \App\Models\Category::has('activeProducts')->get(),
-        'serverProducts' => \App\Models\Product::with('category')
-            ->storefront()
-            ->whereHas('category', fn ($q) => $q->where('name', 'Servers'))
-            ->whereIn('slug', [
-                'dell-poweredge-r760-rack-server',
-                'dell-poweredge-t160-tower-server',
-                'hpe-proliant-dl380-gen11-server',
-                'cisco-ucs-c240-m5-server'
-            ])
-            ->get(),
+        'serverProducts' => $serverProducts,
         'featuredProducts' => $featuredProducts,
         'featuredCategories' => $featuredCategories,
         'hotDeals' => \App\Models\Product::with('category')
