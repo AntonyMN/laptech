@@ -50,6 +50,8 @@ $apiRoutes = function () {
         Route::post('/products/ai/commit-bulk-edit', [\App\Http\Controllers\Api\AiProductController::class, 'commitBulkEdit']);
         Route::post('/products/ai/regenerate-image', [\App\Http\Controllers\Api\AiProductController::class, 'regenerateImage']);
         Route::post('/products/ai/regenerate-content', [\App\Http\Controllers\Api\AiProductController::class, 'regenerateContent']);
+        Route::post('/products/ai/stock-images', [\App\Http\Controllers\Api\AiProductController::class, 'searchStockImages']);
+        Route::post('/products/ai/select-stock-image', [\App\Http\Controllers\Api\AiProductController::class, 'selectStockImage']);
 
         // Product Categories
         Route::get('/categories', [ProductController::class, 'categories']);

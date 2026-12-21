@@ -199,6 +199,8 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
         Route::post('/products/ai/commit-bulk-edit', [AiProductController::class, 'commitBulkEdit'])->name('products.ai.commit-bulk-edit');
         Route::post('/products/ai/regenerate-image', [AiProductController::class, 'regenerateImage'])->name('products.ai.regenerate-image');
         Route::post('/products/ai/regenerate-content', [AiProductController::class, 'regenerateContent'])->name('products.ai.regenerate-content');
+        Route::post('/products/ai/stock-images', [AiProductController::class, 'searchStockImages'])->name('products.ai.stock-images');
+        Route::post('/products/ai/select-stock-image', [AiProductController::class, 'selectStockImage'])->name('products.ai.select-stock-image');
     });
 
     // Product Categories
@@ -251,6 +253,11 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
         Route::get('/blog-posts/create', [AdminController::class, 'createBlogPost'])->name('blog-posts.create');
         Route::post('/blog-posts', [AdminController::class, 'storeBlogPost'])->name('blog-posts.store');
         Route::post('/blog-posts/generate', [AdminController::class, 'generateBlogPost'])->name('blog-posts.generate');
+        Route::get('/blog-posts/rss-feeds', [AdminController::class, 'fetchBlogRssHeadlines'])->name('blog-posts.rss-feeds');
+        Route::post('/blog-posts/stock-images', [AdminController::class, 'searchBlogStockImages'])->name('blog-posts.stock-images');
+        Route::post('/blog-posts/select-stock-image', [AdminController::class, 'selectBlogStockImage'])->name('blog-posts.select-stock-image');
+        Route::post('/blog-posts/generate-image', [AdminController::class, 'generateBlogImage'])->name('blog-posts.generate-image');
+        Route::post('/blog-posts/run-daily', [AdminController::class, 'runDailyBlogNow'])->name('blog-posts.run-daily');
         Route::get('/blog-posts/{post}/edit', [AdminController::class, 'editBlogPost'])->name('blog-posts.edit');
         Route::post('/blog-posts/{post}', [AdminController::class, 'updateBlogPost'])->name('blog-posts.update'); // Using POST for file upload with _method PATCH
         Route::delete('/blog-posts/{post}', [AdminController::class, 'deleteBlogPost'])->name('blog-posts.delete');

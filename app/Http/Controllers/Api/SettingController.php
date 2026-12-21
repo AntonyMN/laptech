@@ -48,6 +48,7 @@ class SettingController extends Controller
         return response()->json([
             'gemini_api_key' => $apiKey ? (substr($apiKey, 0, 4) . '••••' . substr($apiKey, -4)) : '',
             'has_api_key' => !empty($apiKey),
+            'gemini_tier' => Setting::get('gemini_tier', 'free'),
             'gemini_content_model' => Setting::get('gemini_model', config('services.gemini.content_model', 'gemini-2.0-flash')),
             'gemini_fallback_model' => Setting::get('gemini_fallback_model', config('services.gemini.fallback_model', 'gemini-1.5-flash')),
             'gemini_image_model' => Setting::get('gemini_image_model', config('services.gemini.image_model', 'imagen-3.0-generate-002')),
@@ -63,6 +64,7 @@ class SettingController extends Controller
     {
         $validated = $request->validate([
             'gemini_api_key' => 'nullable|string',
+            'gemini_tier' => 'nullable|string|in:free,pro',
             'gemini_content_model' => 'nullable|string|max:100',
             'gemini_fallback_model' => 'nullable|string|max:100',
             'gemini_image_model' => 'nullable|string|max:100',
@@ -73,6 +75,10 @@ class SettingController extends Controller
             if (! str_contains($validated['gemini_api_key'] ?? '', '••••')) {
                 Setting::set('gemini_api_key', $validated['gemini_api_key'] ?? '');
             }
+        }
+
+        if (isset($validated['gemini_tier'])) {
+            Setting::set('gemini_tier', $validated['gemini_tier']);
         }
 
         if (isset($validated['gemini_content_model'])) {

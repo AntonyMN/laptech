@@ -11,9 +11,12 @@ use Inertia\Inertia;
 use App\Models\Category;
 use App\Models\ServiceCategory;
 use App\Models\Service;
+use App\Services\FreeImageService;
 use App\Services\GeminiService;
 use App\Services\HtmlSanitizer;
 use App\Services\ProductBulkService;
+use App\Services\RssFeedService;
+use Illuminate\Support\Facades\Artisan;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx as XlsxWriter;
 use Spatie\Permission\Models\Role;
 use Spatie\Activitylog\Models\Activity;
@@ -204,6 +207,7 @@ class AdminController extends Controller
             'products' => $products,
             'categories' => Category::orderBy('name')->get(),
             'filters' => ['search' => $search, 'archived' => $archiveFilter],
+            'aiTier' => Setting::get('gemini_tier', 'free'),
         ]);
     }
 
@@ -263,6 +267,7 @@ class AdminController extends Controller
         return Inertia::render('Admin/Products/Edit', [
             'product' => $product,
             'categories' => Category::all(),
+            'aiTier' => Setting::get('gemini_tier', 'free'),
         ]);
     }
 
@@ -487,13 +492,29 @@ class AdminController extends Controller
     {
         return Inertia::render('Admin/Blog/Posts/Index', [
             'posts' => \App\Models\BlogPost::with('category')->latest()->get(),
+            'aiTier' => Setting::get('gemini_tier', 'free'),
+            'autoBlogStatus' => [
+                'enabled' => filter_var(Setting::get('blog_auto_enabled', false), FILTER_VALIDATE_BOOLEAN),
+                'time' => Setting::get('blog_auto_time', '08:00'),
+                'publish' => filter_var(Setting::get('blog_auto_publish', false), FILTER_VALIDATE_BOOLEAN),
+                'last_run' => Setting::get('blog_auto_last_run'),
+            ],
         ]);
     }
 
-    public function createBlogPost()
+    public function createBlogPost(RssFeedService $rss)
     {
         return Inertia::render('Admin/Blog/Posts/Create', [
             'categories' => \App\Models\BlogCategory::all(),
+            'aiTier' => Setting::get('gemini_tier', 'free'),
+            'rssFeedsCount' => count($rss->getConfiguredFeeds()),
+            'aiDefaults' => [
+                'length' => Setting::get('blog_auto_length', 'medium'),
+                'tone' => Setting::get('blog_auto_tone', 'professional'),
+                'target_market' => Setting::get('blog_auto_target_market', 'SMEs & Startups'),
+                'location' => Setting::get('blog_auto_location', 'Nairobi, Kenya'),
+                'expertise' => Setting::get('blog_auto_expertise', 'intermediate'),
+            ],
         ]);
     }
 
@@ -505,8 +526,12 @@ class AdminController extends Controller
             'slug' => 'required|string|max:255|unique:blog_posts',
             'excerpt' => 'nullable|string',
             'content' => 'required|string',
-            'image_file' => 'nullable|image|max:2048',
+            'image_file' => 'nullable|image|max:4096',
+            'featured_image' => 'nullable|string|max:500',
             'is_published' => 'boolean',
+            'ai_generated' => 'boolean',
+            'source_url' => 'nullable|string|max:1000',
+            'generation_meta' => 'nullable|array',
         ]);
 
         if ($request->hasFile('image_file')) {
@@ -523,11 +548,20 @@ class AdminController extends Controller
         return redirect()->route('admin.blog-posts.index')->with('success', 'Blog post created.');
     }
 
-    public function editBlogPost(\App\Models\BlogPost $post)
+    public function editBlogPost(\App\Models\BlogPost $post, RssFeedService $rss)
     {
         return Inertia::render('Admin/Blog/Posts/Edit', [
             'post' => $post,
             'categories' => \App\Models\BlogCategory::all(),
+            'aiTier' => Setting::get('gemini_tier', 'free'),
+            'rssFeedsCount' => count($rss->getConfiguredFeeds()),
+            'aiDefaults' => [
+                'length' => Setting::get('blog_auto_length', 'medium'),
+                'tone' => Setting::get('blog_auto_tone', 'professional'),
+                'target_market' => Setting::get('blog_auto_target_market', 'SMEs & Startups'),
+                'location' => Setting::get('blog_auto_location', 'Nairobi, Kenya'),
+                'expertise' => Setting::get('blog_auto_expertise', 'intermediate'),
+            ],
         ]);
     }
 
@@ -539,8 +573,12 @@ class AdminController extends Controller
             'slug' => 'required|string|max:255|unique:blog_posts,slug,' . $post->id,
             'excerpt' => 'nullable|string',
             'content' => 'required|string',
-            'image_file' => 'nullable|image|max:2048',
+            'image_file' => 'nullable|image|max:4096',
+            'featured_image' => 'nullable|string|max:500',
             'is_published' => 'boolean',
+            'ai_generated' => 'boolean',
+            'source_url' => 'nullable|string|max:1000',
+            'generation_meta' => 'nullable|array',
         ]);
 
         if ($request->hasFile('image_file')) {
@@ -548,7 +586,7 @@ class AdminController extends Controller
             $validated['featured_image'] = '/storage/' . $path;
         }
 
-        if ($validated['is_published'] && !$post->is_published) {
+        if (($validated['is_published'] ?? false) && !$post->is_published) {
             $validated['published_at'] = now();
         }
 
@@ -559,18 +597,173 @@ class AdminController extends Controller
 
     public function generateBlogPost(Request $request, GeminiService $gemini)
     {
-        $request->validate(['topic' => 'required|string|max:255']);
-        
-        $content = $gemini->generateBlogPost($request->topic);
-        
-        if (!$content) {
-            return back()->with('error', 'Failed to generate content. Please check your API key.');
+        $validated = $request->validate([
+            'topic' => 'nullable|string|max:255',
+            'notes' => 'nullable|string|max:4000',
+            'length' => 'nullable|string|in:short,medium,long',
+            'tone' => 'nullable|string|in:professional,conversational,technical,buyers_guide,editorial',
+            'target_market' => 'nullable|string|max:150',
+            'location' => 'nullable|string|max:150',
+            'expertise' => 'nullable|string|in:beginner,intermediate,expert',
+            'rss_item' => 'nullable|array',
+            'use_rss' => 'nullable|boolean',
+            'include_image' => 'nullable|boolean',
+            'image_mode' => 'nullable|string|in:auto,lookup,unsplash,ai',
+            'image_query' => 'nullable|string|max:200',
+        ]);
+
+        if (empty($gemini->getApiKey())) {
+            $message = 'Gemini API key is not configured. Configure it in Admin -> Settings.';
+            return $request->expectsJson()
+                ? response()->json(['success' => false, 'message' => $message], 422)
+                : back()->with('error', $message);
         }
-        
+
+        $existingTitles = \App\Models\BlogPost::latest()->limit(15)->pluck('title')->toArray();
+
+        $generated = $gemini->generateStructuredBlogPost([
+            'topic' => $validated['topic'] ?? '',
+            'notes' => $validated['notes'] ?? '',
+            'length' => $validated['length'] ?? Setting::get('blog_auto_length', 'medium'),
+            'tone' => $validated['tone'] ?? Setting::get('blog_auto_tone', 'professional'),
+            'target_market' => $validated['target_market'] ?? Setting::get('blog_auto_target_market', 'SMEs & Startups'),
+            'location' => $validated['location'] ?? Setting::get('blog_auto_location', 'Nairobi, Kenya'),
+            'expertise' => $validated['expertise'] ?? Setting::get('blog_auto_expertise', 'intermediate'),
+            'rss_item' => $validated['rss_item'] ?? null,
+            'use_rss' => $validated['use_rss'] ?? false,
+            'existing_titles' => $existingTitles,
+        ]);
+
+        if (empty($generated['content'])) {
+            $message = 'Failed to generate content. Please check your Gemini API key or model settings.';
+            return $request->expectsJson()
+                ? response()->json(['success' => false, 'message' => $message], 422)
+                : back()->with('error', $message);
+        }
+
+        $featuredImage = null;
+        if ($request->boolean('include_image')) {
+            $featuredImage = $gemini->resolveBlogFeaturedImage(
+                $generated['title'] ?: ($validated['topic'] ?? 'Technology Insight'),
+                $validated['image_query'] ?? ($generated['image_query'] ?? null),
+                $validated['image_mode'] ?? 'auto'
+            );
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'title' => $generated['title'],
+                'slug' => $generated['slug'],
+                'excerpt' => $generated['excerpt'],
+                'content' => $generated['content'],
+                'image_query' => $generated['image_query'],
+                'source_url' => $generated['source_url'],
+                'tier' => $generated['tier'],
+                'featured_image' => $featuredImage,
+            ]);
+        }
+
         return back()->with([
             'success' => 'Content generated successfully!',
-            'generated_content' => $content
+            'generated_content' => $generated['content'],
         ]);
+    }
+
+    public function fetchBlogRssHeadlines(RssFeedService $rss)
+    {
+        return response()->json([
+            'success' => true,
+            'items' => $rss->fetchLatestItems(null, 15, true),
+            'feeds' => $rss->getConfiguredFeeds(),
+        ]);
+    }
+
+    public function searchBlogStockImages(Request $request, FreeImageService $freeImages)
+    {
+        $validated = $request->validate([
+            'query' => 'required|string|max:200',
+            'limit' => 'nullable|integer|min:1|max:12',
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'images' => $freeImages->search($validated['query'], $validated['limit'] ?? 6),
+        ]);
+    }
+
+    public function selectBlogStockImage(Request $request, FreeImageService $freeImages)
+    {
+        $validated = $request->validate([
+            'remote_url' => 'required|url|max:1000',
+            'title' => 'nullable|string|max:200',
+        ]);
+
+        $path = $freeImages->downloadToStorage(
+            $validated['remote_url'],
+            'blog',
+            $validated['title'] ?? 'blog'
+        );
+
+        if (! $path) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Could not save stock image.',
+            ], 422);
+        }
+
+        return response()->json([
+            'success' => true,
+            'featured_image' => $path,
+        ]);
+    }
+
+    public function generateBlogImage(Request $request, GeminiService $gemini)
+    {
+        $validated = $request->validate([
+            'title' => 'required|string|max:255',
+            'query' => 'nullable|string|max:200',
+            'mode' => 'nullable|string|in:auto,lookup,unsplash,ai',
+        ]);
+
+        $url = $gemini->resolveBlogFeaturedImage(
+            $validated['title'],
+            $validated['query'] ?? null,
+            $validated['mode'] ?? 'auto'
+        );
+
+        if (! $url) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Could not resolve a featured image. Try entering a simpler search term or uploading directly.',
+            ], 422);
+        }
+
+        return response()->json([
+            'success' => true,
+            'featured_image' => $url,
+            'tier' => $gemini->getTier(),
+        ]);
+    }
+
+    public function runDailyBlogNow(Request $request)
+    {
+        $exitCode = Artisan::call('blog:generate-daily', ['--force' => true]);
+        $output = trim(Artisan::output());
+
+        if ($exitCode !== 0) {
+            return $request->expectsJson()
+                ? response()->json(['success' => false, 'message' => $output ?: 'Daily blog generation failed.'], 422)
+                : back()->with('error', $output ?: 'Daily blog generation failed.');
+        }
+
+        return $request->expectsJson()
+            ? response()->json([
+                'success' => true,
+                'message' => $output ?: 'Daily AI blog post generated.',
+                'last_run' => Setting::get('blog_auto_last_run'),
+            ])
+            : back()->with('success', $output ?: 'Daily AI blog post generated.');
     }
 
     public function deleteBlogPost(\App\Models\BlogPost $post)
@@ -824,11 +1017,28 @@ class AdminController extends Controller
                 'currency' => Setting::get('currency', 'KES'),
                 'logo_url' => Setting::get('logo_url', '/images/logo.png'),
                 'gemini_api_key' => Setting::get('gemini_api_key', config('services.gemini.key', '')),
+                'gemini_tier' => Setting::get('gemini_tier', 'free'),
                 'gemini_model' => Setting::get('gemini_model', 'gemini-2.0-flash'),
                 'gemini_fallback_model' => Setting::get('gemini_fallback_model', 'gemini-1.5-flash'),
                 'gemini_image_model' => Setting::get('gemini_image_model', 'imagen-3.0-generate-002'),
+                'unsplash_access_key' => Setting::get('unsplash_access_key', ''),
+                'ai_rss_feeds' => is_array(Setting::get('ai_rss_feeds'))
+                    ? implode("\n", Setting::get('ai_rss_feeds'))
+                    : (string) Setting::get('ai_rss_feeds', implode("\n", RssFeedService::getDefaultFeeds())),
+                'blog_auto_enabled' => filter_var(Setting::get('blog_auto_enabled', false), FILTER_VALIDATE_BOOLEAN),
+                'blog_auto_time' => Setting::get('blog_auto_time', '08:00'),
+                'blog_auto_publish' => filter_var(Setting::get('blog_auto_publish', false), FILTER_VALIDATE_BOOLEAN),
+                'blog_auto_category_id' => Setting::get('blog_auto_category_id', ''),
+                'blog_auto_length' => Setting::get('blog_auto_length', 'medium'),
+                'blog_auto_tone' => Setting::get('blog_auto_tone', 'professional'),
+                'blog_auto_target_market' => Setting::get('blog_auto_target_market', 'SMEs & Startups'),
+                'blog_auto_location' => Setting::get('blog_auto_location', 'Nairobi, Kenya'),
+                'blog_auto_expertise' => Setting::get('blog_auto_expertise', 'intermediate'),
+                'blog_auto_last_run' => Setting::get('blog_auto_last_run'),
             ],
             'currencies' => $currencies,
+            'blogCategories' => \App\Models\BlogCategory::orderBy('name')->get(['id', 'name']),
+            'defaultRssFeeds' => RssFeedService::getDefaultFeeds(),
             'gemini_content_models' => $cachedModels['content_models'] ?? [],
             'gemini_image_models' => $cachedModels['image_models'] ?? [],
         ]);
@@ -841,9 +1051,21 @@ class AdminController extends Controller
             'logo_file' => 'nullable|image|max:4096',
             'reset_logo' => 'nullable|boolean',
             'gemini_api_key' => 'nullable|string|max:255',
+            'gemini_tier' => 'nullable|string|in:free,pro',
             'gemini_model' => 'nullable|string|max:100',
             'gemini_fallback_model' => 'nullable|string|max:100',
             'gemini_image_model' => 'nullable|string|max:100',
+            'unsplash_access_key' => 'nullable|string|max:255',
+            'ai_rss_feeds' => 'nullable|string|max:4000',
+            'blog_auto_enabled' => 'nullable|boolean',
+            'blog_auto_time' => 'nullable|date_format:H:i',
+            'blog_auto_publish' => 'nullable|boolean',
+            'blog_auto_category_id' => 'nullable|integer|exists:blog_categories,id',
+            'blog_auto_length' => 'nullable|string|in:short,medium,long',
+            'blog_auto_tone' => 'nullable|string|in:professional,conversational,technical,buyers_guide,editorial',
+            'blog_auto_target_market' => 'nullable|string|max:150',
+            'blog_auto_location' => 'nullable|string|max:150',
+            'blog_auto_expertise' => 'nullable|string|in:beginner,intermediate,expert',
         ]);
 
         if (!empty($validated['currency'])) {
@@ -861,6 +1083,10 @@ class AdminController extends Controller
             Setting::set('gemini_api_key', trim((string) $validated['gemini_api_key']));
         }
 
+        if (!empty($validated['gemini_tier'])) {
+            Setting::set('gemini_tier', $validated['gemini_tier']);
+        }
+
         if (!empty($validated['gemini_model'])) {
             Setting::set('gemini_model', trim($validated['gemini_model']));
         }
@@ -871,6 +1097,54 @@ class AdminController extends Controller
 
         if (!empty($validated['gemini_image_model'])) {
             Setting::set('gemini_image_model', trim($validated['gemini_image_model']));
+        }
+
+        if (array_key_exists('unsplash_access_key', $validated)) {
+            Setting::set('unsplash_access_key', trim((string) $validated['unsplash_access_key']));
+        }
+
+        if (array_key_exists('ai_rss_feeds', $validated)) {
+            $lines = array_values(array_filter(array_map(
+                fn ($line) => trim($line),
+                preg_split('/\r\n|\r|\n/', (string) ($validated['ai_rss_feeds'] ?? ''))
+            )));
+            Setting::set('ai_rss_feeds', $lines, 'json');
+        }
+
+        if ($request->has('blog_auto_enabled')) {
+            Setting::set('blog_auto_enabled', $request->boolean('blog_auto_enabled') ? '1' : '0', 'boolean');
+        }
+
+        if (!empty($validated['blog_auto_time'])) {
+            Setting::set('blog_auto_time', $validated['blog_auto_time']);
+        }
+
+        if ($request->has('blog_auto_publish')) {
+            Setting::set('blog_auto_publish', $request->boolean('blog_auto_publish') ? '1' : '0', 'boolean');
+        }
+
+        if (array_key_exists('blog_auto_category_id', $validated)) {
+            Setting::set('blog_auto_category_id', $validated['blog_auto_category_id'] ?: '');
+        }
+
+        if (!empty($validated['blog_auto_length'])) {
+            Setting::set('blog_auto_length', $validated['blog_auto_length']);
+        }
+
+        if (!empty($validated['blog_auto_tone'])) {
+            Setting::set('blog_auto_tone', $validated['blog_auto_tone']);
+        }
+
+        if (!empty($validated['blog_auto_target_market'])) {
+            Setting::set('blog_auto_target_market', trim($validated['blog_auto_target_market']));
+        }
+
+        if (!empty($validated['blog_auto_location'])) {
+            Setting::set('blog_auto_location', trim($validated['blog_auto_location']));
+        }
+
+        if (!empty($validated['blog_auto_expertise'])) {
+            Setting::set('blog_auto_expertise', $validated['blog_auto_expertise']);
         }
 
         activity('settings')

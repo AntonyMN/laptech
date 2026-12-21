@@ -12,6 +12,7 @@ const props = defineProps({
     products: Object, // Laravel paginator: { data, links, from, to, total, last_page, ... }
     categories: Array,
     filters: Object,
+    aiTier: { type: String, default: 'free' },
 });
 
 const showBulkModal = ref(false);
@@ -431,8 +432,8 @@ const getStatusClasses = (status) => {
         </div>
 
         <BulkProductModal :show="showBulkModal" @close="showBulkModal = false" />
-        <AiAddProductModal :show="showAiAddModal" :categories="categories" @close="showAiAddModal = false" />
+        <AiAddProductModal :show="showAiAddModal" :categories="categories" :ai-tier="aiTier" @close="showAiAddModal = false" />
         <AiBulkEditModal :show="showAiBulkModal" :selected-products="selectedProductObjects" @close="showAiBulkModal = false" @success="selectedIds = []" />
-        <ProductFormModal :show="showForm" :product="editing" :categories="categories" @close="showForm = false" />
+        <ProductFormModal :show="showForm" :product="editing" :categories="categories" :ai-tier="aiTier" @close="showForm = false" />
     </AdminLayout>
 </template>

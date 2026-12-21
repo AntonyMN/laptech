@@ -57,39 +57,72 @@ class ProcessAiTaskJob implements ShouldQueue
         $payload = $task->payload ?? [];
         $prompt = $payload['prompt'] ?? '';
         $rawImages = $payload['images'] ?? [];
+        $itemConfigs = $payload['item_configs'] ?? [];
         $fallbackCategoryId = $payload['category_id'] ?? null;
+        $isPro = $gemini->isProTier();
 
-        $task->setProgress(25, 'Loading categories and preparing visual assets...');
+        $task->setProgress(25, 'Loading categories and preparing product slots...');
 
         $categories = Category::all(['id', 'name'])->map(fn ($c) => [
             'id' => $c->id,
             'name' => $c->name,
         ])->toArray();
 
-        $task->setProgress(50, 'Analyzing product details and technical specifications with Gemini...');
+        $task->setProgress(
+            50,
+            $isPro
+                ? 'Analyzing products with Gemini Pro & Google Search Grounding...'
+                : 'Extracting structured product specs with Gemini (Free Tier)...'
+        );
 
-        $products = $gemini->generateProductsFromPromptAndImages($prompt, $rawImages, $categories);
+        $products = $gemini->generateProductsFromPromptAndImages($prompt, $rawImages, $categories, $itemConfigs);
 
         if (empty($products)) {
-            // If LLM returned empty, build at least one fallback item from prompt/images
-            $firstImg = $rawImages[0] ?? null;
-            $products = [
-                [
-                    'name' => Str::title(Str::limit(strip_tags($prompt) ?: 'New IT Hardware Unit', 50, '')),
-                    'category_id' => $fallbackCategoryId ?: ($categories[0]['id'] ?? 1),
-                    'category_name' => $categories[0]['name'] ?? 'Laptops',
-                    'price' => 0,
-                    'status' => 'Ex-UK',
-                    'description' => $prompt ? "<p>{$prompt}</p>" : '<p>High performance enterprise hardware.</p>',
-                    'specifications' => [
-                        'Condition' => 'Ex-UK Grade A',
-                    ],
-                    'image_index' => $firstImg ? 0 : null,
-                ]
-            ];
+            if (! empty($itemConfigs)) {
+                $products = collect($itemConfigs)->map(function ($cfg, $idx) use ($fallbackCategoryId, $categories) {
+                    $desc = trim((string) ($cfg['description'] ?? ''));
+                    $title = $desc !== ''
+                        ? Str::title(Str::limit(strip_tags($desc), 55, ''))
+                        : 'New IT Hardware Unit #' . ($idx + 1);
+
+                    return [
+                        'name' => $title,
+                        'category_id' => $cfg['category_id'] ?? ($fallbackCategoryId ?: ($categories[0]['id'] ?? 1)),
+                        'category_name' => $categories[0]['name'] ?? 'Laptops',
+                        'price' => 0,
+                        'status' => 'Ex-UK',
+                        'description' => $desc !== '' ? "<p>{$desc}</p>" : '<p>High performance enterprise hardware.</p>',
+                        'specifications' => ['Condition' => 'Ex-UK Grade A'],
+                        'image_index' => $cfg['image_index'] ?? null,
+                        'image_search_query' => $title,
+                    ];
+                })->toArray();
+            } else {
+                $firstImg = reset($rawImages) ?: null;
+                $products = [
+                    [
+                        'name' => Str::title(Str::limit(strip_tags($prompt) ?: 'New IT Hardware Unit', 50, '')),
+                        'category_id' => $fallbackCategoryId ?: ($categories[0]['id'] ?? 1),
+                        'category_name' => $categories[0]['name'] ?? 'Laptops',
+                        'price' => 0,
+                        'status' => 'Ex-UK',
+                        'description' => $prompt ? "<p>{$prompt}</p>" : '<p>High performance enterprise hardware.</p>',
+                        'specifications' => [
+                            'Condition' => 'Ex-UK Grade A',
+                        ],
+                        'image_index' => $firstImg ? 0 : null,
+                        'image_search_query' => $prompt ?: 'enterprise laptop hardware',
+                    ]
+                ];
+            }
         }
 
-        $task->setProgress(75, 'Processing and optimizing product imagery...');
+        $task->setProgress(
+            75,
+            $isPro
+                ? 'Generating & enhancing product visuals (Pro Tier)...'
+                : 'Optimizing uploads and looking up free stock imagery (Free Tier)...'
+        );
 
         $destinationDir = public_path('images/products/ai');
         if (! File::exists($destinationDir)) {
@@ -98,29 +131,37 @@ class ProcessAiTaskJob implements ShouldQueue
 
         $processedProducts = [];
         foreach ($products as $i => $item) {
-            $imgIdx = $item['image_index'] ?? $i;
-            $uploadedImg = $rawImages[$imgIdx] ?? null;
+            $cfg = $itemConfigs[$i] ?? [];
+            $imgIdx = $item['image_index'] ?? ($cfg['image_index'] ?? ($i < count($rawImages) ? $i : null));
+            $uploadedImg = ($imgIdx !== null && isset($rawImages[$imgIdx])) ? $rawImages[$imgIdx] : null;
 
-            $imageUrl = null;
-            if ($uploadedImg) {
-                $sourcePath = $uploadedImg['path'] ?? null;
-                $shouldModify = $uploadedImg['modify_image'] ?? false;
-
-                if ($sourcePath && File::exists($sourcePath)) {
-                    if ($shouldModify) {
-                        $imageUrl = $gemini->generateOrEnhanceProductImage($item['name'], $sourcePath);
-                    } else {
-                        // Keep original uploaded image
-                        $ext = pathinfo($sourcePath, PATHINFO_EXTENSION) ?: 'jpg';
-                        $targetName = 'prod_' . Str::slug($item['name']) . '_' . Str::random(6) . '.' . $ext;
-                        $targetPath = $destinationDir . '/' . $targetName;
-                        File::copy($sourcePath, $targetPath);
-                        $imageUrl = '/images/products/ai/' . $targetName;
-                    }
-                }
+            $action = $cfg['image_action'] ?? ($uploadedImg['image_action'] ?? (!empty($uploadedImg['modify_image']) ? ($isPro ? 'ai_generate' : 'lookup') : 'keep'));
+            if (! $isPro && $action === 'ai_generate') {
+                $action = 'lookup';
             }
 
-            // Fallback default image if none uploaded
+            $searchQuery = $item['image_search_query'] ?? $item['name'] ?? 'laptop hardware';
+            $sourcePath = ($uploadedImg && !empty($uploadedImg['path']) && File::exists($uploadedImg['path']))
+                ? $uploadedImg['path']
+                : null;
+
+            $imageUrl = null;
+            if ($action === 'keep' && $sourcePath) {
+                $ext = pathinfo($sourcePath, PATHINFO_EXTENSION) ?: 'jpg';
+                $targetName = 'prod_' . Str::slug($item['name'] ?? 'product') . '_' . Str::random(6) . '.' . $ext;
+                $targetPath = $destinationDir . '/' . $targetName;
+                File::copy($sourcePath, $targetPath);
+                $imageUrl = '/images/products/ai/' . $targetName;
+            } elseif (in_array($action, ['lookup', 'ai_generate'], true) || $sourcePath) {
+                $imageUrl = $gemini->generateOrEnhanceProductImage(
+                    $item['name'] ?? 'Hardware Product',
+                    $sourcePath,
+                    $action === 'lookup' ? $searchQuery : null,
+                    $action
+                );
+            }
+
+            // Fallback default image if none uploaded and lookup returned empty
             if (! $imageUrl) {
                 $imageUrl = '/images/cat_av.png';
             }
@@ -129,12 +170,14 @@ class ProcessAiTaskJob implements ShouldQueue
                 'id' => (string) Str::uuid(),
                 'name' => $item['name'] ?? 'Untitled Product',
                 'slug' => Str::slug($item['name'] ?? 'untitled') . '-' . Str::random(4),
-                'category_id' => $item['category_id'] ?? ($fallbackCategoryId ?: ($categories[0]['id'] ?? 1)),
+                'category_id' => $item['category_id'] ?? ($cfg['category_id'] ?? ($fallbackCategoryId ?: ($categories[0]['id'] ?? 1))),
                 'price' => (int) ($item['price'] ?? 0),
                 'status' => in_array($item['status'] ?? '', ['Brand new', 'Ex-UK', 'Certified Refurbished']) ? $item['status'] : 'Brand new',
                 'description' => $item['description'] ?? '<p>High-performance hardware unit.</p>',
                 'specifications' => $item['specifications'] ?? [],
                 'image' => $imageUrl,
+                'image_action' => $action,
+                'image_search_query' => $searchQuery,
                 'is_featured' => false,
                 'approved' => true,
             ];
@@ -143,6 +186,7 @@ class ProcessAiTaskJob implements ShouldQueue
         $task->markCompleted([
             'products' => $processedProducts,
             'count' => count($processedProducts),
+            'tier' => $isPro ? 'pro' : 'free',
         ], 'All products successfully generated! Ready for your review.');
     }
 
@@ -181,19 +225,33 @@ class ProcessAiTaskJob implements ShouldQueue
         $payload = $task->payload ?? [];
         $productId = $payload['product_id'] ?? null;
         $customPrompt = $payload['prompt'] ?? null;
+        $action = $payload['action'] ?? 'auto';
 
         $product = Product::find($productId);
         $productName = $product ? $product->name : ($payload['product_name'] ?? 'Hardware Unit');
         $sourceImagePath = $payload['source_image_path'] ?? null;
+        if (! $sourceImagePath && $product && $product->image && ! str_starts_with($product->image, 'http')) {
+            $candidate = public_path(ltrim($product->image, '/'));
+            if (File::exists($candidate)) {
+                $sourceImagePath = $candidate;
+            }
+        }
 
-        $task->setProgress(50, 'Generating high-resolution studio image render...');
+        $useLookup = ! $gemini->isProTier() || $action === 'lookup';
+        $task->setProgress(
+            50,
+            $useLookup
+                ? 'Sourcing royalty-free product image from Unsplash / Wikimedia...'
+                : 'Generating high-resolution studio image render (Pro Tier)...'
+        );
 
-        $imageUrl = $gemini->generateOrEnhanceProductImage($productName, $sourceImagePath, $customPrompt);
+        $imageUrl = $gemini->generateOrEnhanceProductImage($productName, $sourceImagePath, $customPrompt, $action);
 
         $task->markCompleted([
             'image' => $imageUrl,
             'product_id' => $productId,
-        ], 'Product image enhanced.');
+            'tier' => $gemini->getTier(),
+        ], $useLookup ? 'Stock product image applied.' : 'Product studio image generated.');
     }
 
     protected function handleRegenerateContent(AiTask $task, GeminiService $gemini): void

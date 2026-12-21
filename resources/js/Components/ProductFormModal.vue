@@ -7,9 +7,11 @@ const props = defineProps({
     show: { type: Boolean, default: false },
     product: { type: Object, default: null },
     categories: { type: Array, default: () => [] },
+    aiTier: { type: String, default: 'free' },
 });
 const emit = defineEmits(['close']);
 
+const isPro = computed(() => props.aiTier === 'pro');
 const isEdit = computed(() => !!props.product);
 let slugTouched = false;
 
@@ -190,25 +192,75 @@ const triggerRegenerateContent = async () => {
     }
 };
 
-// AI Image Regeneration
+// AI Image Regeneration / Stock Lookup
+const stockQuery = ref('');
+const stockResults = ref([]);
+const stockLoading = ref(false);
+
 const openAiImageModal = () => {
     if (!form.name) {
         window.toastr?.warning('Please enter a product name first.');
         return;
     }
     aiImagePrompt.value = '';
+    stockQuery.value = form.name;
+    stockResults.value = [];
     showAiImageDialog.value = true;
+    if (!isPro.value) {
+        searchStockImages();
+    }
+};
+
+const searchStockImages = async () => {
+    if (!stockQuery.value.trim()) return;
+    stockLoading.value = true;
+    try {
+        const res = await window.axios.post(route('admin.products.ai.stock-images'), {
+            query: stockQuery.value.trim(),
+            limit: 6,
+        });
+        stockResults.value = res.data?.images || [];
+    } catch (err) {
+        window.toastr?.error('Failed to search free stock images.');
+    } finally {
+        stockLoading.value = false;
+    }
+};
+
+const selectStockCandidate = async (img) => {
+    aiImageBusy.value = true;
+    aiStatusMessage.value = 'Downloading selected free stock photo...';
+    try {
+        const res = await window.axios.post(route('admin.products.ai.select-stock-image'), {
+            remote_url: img.url,
+            product_name: form.name,
+        });
+        if (res.data?.image) {
+            form.image = res.data.image;
+            form.image_file = null;
+            window.toastr?.success('Stock photo applied!');
+            showAiImageDialog.value = false;
+        }
+    } catch (err) {
+        window.toastr?.error(err.response?.data?.message || 'Failed to save stock photo.');
+    } finally {
+        aiImageBusy.value = false;
+    }
 };
 
 const triggerRegenerateImage = async () => {
     aiImageBusy.value = true;
-    aiStatusMessage.value = 'Contacting Gemini Imagen / Multimodal service...';
+    const action = isPro.value ? 'ai_generate' : 'lookup';
+    aiStatusMessage.value = isPro.value
+        ? 'Generating AI studio imagery (Pro Tier)...'
+        : 'Auto-matching free stock photo (Free Tier)...';
 
     try {
         const payload = {
             product_id: props.product?.id || null,
             product_name: form.name,
-            prompt: aiImagePrompt.value,
+            prompt: isPro.value ? aiImagePrompt.value : (stockQuery.value || form.name),
+            action,
         };
 
         const res = await window.axios.post(route('admin.products.ai.regenerate-image'), payload);
@@ -219,16 +271,16 @@ const triggerRegenerateImage = async () => {
                 form.image = result.image;
                 form.image_file = null;
             }
-            window.toastr?.success('Product image regenerated with AI!');
+            window.toastr?.success(isPro.value ? 'Product image regenerated with AI!' : 'Free stock photo applied!');
             showAiImageDialog.value = false;
             aiImageBusy.value = false;
         }, (errMsg) => {
-            window.toastr?.error(errMsg || 'Image generation failed.');
+            window.toastr?.error(errMsg || 'Image update failed.');
             aiImageBusy.value = false;
         });
 
     } catch (err) {
-        window.toastr?.error(err.response?.data?.message || 'Failed to dispatch AI image task.');
+        window.toastr?.error(err.response?.data?.message || 'Failed to dispatch image task.');
         aiImageBusy.value = false;
     }
 };
@@ -379,8 +431,8 @@ const listenForAiTask = (taskId, onComplete, onError) => {
                                     class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-red/10 hover:bg-red/20 text-red text-xs font-bold transition disabled:opacity-50"
                                 >
                                     <i v-if="aiImageBusy" class="fas fa-circle-notch fa-spin text-[10px]"></i>
-                                    <i v-else class="fas fa-wand-magic-sparkles text-[10px]"></i>
-                                    {{ aiImageBusy ? 'Generating...' : 'Regenerate Image with AI' }}
+                                    <i v-else :class="isPro ? 'fas fa-wand-magic-sparkles text-[10px]' : 'fas fa-images text-[10px]'"></i>
+                                    {{ aiImageBusy ? 'Working...' : (isPro ? 'Regenerate Image with AI' : 'Find Free Stock Image') }}
                                 </button>
                             </div>
                             <div class="grid md:grid-cols-[auto_1fr] gap-5 items-start">
@@ -491,7 +543,9 @@ const listenForAiTask = (taskId, onComplete, onError) => {
                                 placeholder="e.g. Focus on battery performance, high-load CAD capability, and enterprise security..."
                                 class="w-full bg-charcoal border border-white/10 rounded-xl p-3 text-sm focus:border-red focus:ring-0 transition"
                             ></textarea>
-                            <p class="text-xs text-white/30">Gemini will write an executive description and populate detailed key-value hardware specifications.</p>
+                            <p class="text-xs text-white/30">
+                                {{ isPro ? 'Pro Tier uses live Search Grounding + Gemini to enrich verified specs and copy.' : 'Free Tier uses Gemini to structure executive copy and hardware specifications.' }}
+                            </p>
                         </div>
 
                         <!-- Live Status Banner -->
@@ -526,18 +580,23 @@ const listenForAiTask = (taskId, onComplete, onError) => {
                     </div>
                 </div>
 
-                <!-- AI Image Regeneration Sub-dialog -->
+                <!-- AI Image Regeneration / Stock Lookup Sub-dialog -->
                 <div v-if="showAiImageDialog" class="fixed inset-0 z-[80] flex items-center justify-center p-4">
                     <div class="fixed inset-0 bg-black/80 backdrop-blur-sm" @click="!aiImageBusy && (showAiImageDialog = false)"></div>
-                    <div class="relative w-full max-w-lg bg-charcoal-light border border-white/15 rounded-2xl shadow-2xl p-6 text-white space-y-4">
+                    <div class="relative w-full max-w-xl bg-charcoal-light border border-white/15 rounded-2xl shadow-2xl p-6 text-white space-y-4">
                         <div class="flex items-center justify-between">
                             <div class="flex items-center gap-3">
                                 <span class="w-9 h-9 rounded-xl bg-red/15 flex items-center justify-center text-red">
-                                    <i class="fas fa-image"></i>
+                                    <i :class="isPro ? 'fas fa-image' : 'fas fa-search'"></i>
                                 </span>
                                 <div>
-                                    <h4 class="font-bold text-base">Regenerate Image with AI</h4>
-                                    <p class="text-xs text-white/40">Studio render for {{ form.name || 'this product' }}</p>
+                                    <div class="flex items-center gap-2">
+                                        <h4 class="font-bold text-base">{{ isPro ? 'Regenerate Image with AI' : 'Look Up Free Stock Image' }}</h4>
+                                        <span :class="isPro ? 'text-amber-400 bg-amber-500/10 border-amber-500/30' : 'text-sky-400 bg-sky-500/10 border-sky-500/30'" class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border">
+                                            {{ isPro ? 'Pro Tier' : 'Free Tier' }}
+                                        </span>
+                                    </div>
+                                    <p class="text-xs text-white/40">{{ isPro ? `AI Studio render or stock lookup for ${form.name || 'this product'}` : `Unsplash / Wikimedia search for ${form.name || 'this product'}` }}</p>
                                 </div>
                             </div>
                             <button
@@ -550,23 +609,59 @@ const listenForAiTask = (taskId, onComplete, onError) => {
                             </button>
                         </div>
 
-                        <div class="space-y-2">
-                            <label class="text-xs font-bold uppercase tracking-widest text-white/40">Style / Rendering Prompt (Optional)</label>
+                        <!-- Free Stock Picker -->
+                        <div class="space-y-3 bg-charcoal/70 border border-white/10 rounded-xl p-4">
+                            <label class="text-xs font-bold uppercase tracking-widest text-white/40 block">Search Free Stock Photos (Unsplash / Wikimedia)</label>
+                            <div class="flex gap-2">
+                                <input
+                                    v-model="stockQuery"
+                                    @keyup.enter="searchStockImages"
+                                    type="text"
+                                    placeholder="e.g. Dell Latitude silver laptop"
+                                    class="flex-1 bg-charcoal border border-white/10 rounded-xl px-3 py-2 text-sm focus:border-sky-400 focus:ring-0"
+                                />
+                                <button
+                                    type="button"
+                                    @click="searchStockImages"
+                                    :disabled="stockLoading"
+                                    class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-bold transition"
+                                >
+                                    {{ stockLoading ? 'Searching...' : 'Search' }}
+                                </button>
+                            </div>
+                            <div v-if="stockResults.length > 0" class="grid grid-cols-3 gap-2.5 pt-1">
+                                <button
+                                    v-for="img in stockResults"
+                                    :key="img.id"
+                                    type="button"
+                                    @click="selectStockCandidate(img)"
+                                    :disabled="aiImageBusy"
+                                    class="group relative aspect-[4/3] rounded-xl overflow-hidden border border-white/10 hover:border-sky-400 transition"
+                                >
+                                    <img :src="img.thumb" :alt="img.alt" class="w-full h-full object-cover" />
+                                    <span class="absolute inset-x-0 bottom-0 bg-black/75 text-[10px] text-white px-2 py-0.5 truncate opacity-0 group-hover:opacity-100 transition">
+                                        Use ({{ img.credit }})
+                                    </span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div v-if="isPro" class="space-y-2">
+                            <label class="text-xs font-bold uppercase tracking-widest text-white/40">Or AI Studio Prompt (Pro Tier)</label>
                             <textarea
                                 v-model="aiImagePrompt"
                                 :disabled="aiImageBusy"
-                                rows="3"
-                                placeholder="e.g. Clean crisp white studio background, angled view showcasing keyboard and display, 8k resolution..."
+                                rows="2"
+                                placeholder="e.g. Crisp white studio background, angled view showcasing keyboard and display..."
                                 class="w-full bg-charcoal border border-white/10 rounded-xl p-3 text-sm focus:border-red focus:ring-0 transition"
                             ></textarea>
-                            <p class="text-xs text-white/30">Google Imagen / Multimodal will generate or enhance the product catalog imagery.</p>
                         </div>
 
                         <!-- Live Status Banner -->
                         <div v-if="aiImageBusy" class="p-3.5 bg-red/10 border border-red/20 rounded-xl flex items-center gap-3 text-red text-sm">
                             <i class="fas fa-circle-notch fa-spin text-lg shrink-0"></i>
                             <div class="leading-tight">
-                                <div class="font-bold text-xs uppercase tracking-wider">Rendering Imagery</div>
+                                <div class="font-bold text-xs uppercase tracking-wider">{{ isPro ? 'Rendering Imagery' : 'Fetching Image' }}</div>
                                 <div class="text-xs opacity-80">{{ aiStatusMessage }}</div>
                             </div>
                         </div>
@@ -588,7 +683,7 @@ const listenForAiTask = (taskId, onComplete, onError) => {
                             >
                                 <i v-if="aiImageBusy" class="fas fa-circle-notch fa-spin"></i>
                                 <i v-else class="fas fa-sparkles"></i>
-                                {{ aiImageBusy ? 'Rendering...' : 'Render Image' }}
+                                {{ aiImageBusy ? 'Working...' : (isPro ? 'Render AI Image' : 'Auto-Match Stock Image') }}
                             </button>
                         </div>
                     </div>

@@ -25,6 +25,14 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
+    blogCategories: {
+        type: Array,
+        default: () => [],
+    },
+    defaultRssFeeds: {
+        type: Array,
+        default: () => [],
+    },
 });
 
 const contentModels = ref(
@@ -48,10 +56,40 @@ const form = useForm({
     logo_file: null,
     reset_logo: false,
     gemini_api_key: props.settings.gemini_api_key || '',
+    gemini_tier: props.settings.gemini_tier || 'free',
     gemini_model: props.settings.gemini_model || 'gemini-2.0-flash',
     gemini_fallback_model: props.settings.gemini_fallback_model || 'gemini-1.5-flash',
     gemini_image_model: props.settings.gemini_image_model || 'imagen-3.0-generate-002',
+    unsplash_access_key: props.settings.unsplash_access_key || '',
+    ai_rss_feeds: props.settings.ai_rss_feeds || (props.defaultRssFeeds || []).join('\n'),
+    blog_auto_enabled: Boolean(props.settings.blog_auto_enabled),
+    blog_auto_time: props.settings.blog_auto_time || '08:00',
+    blog_auto_publish: Boolean(props.settings.blog_auto_publish),
+    blog_auto_category_id: props.settings.blog_auto_category_id || '',
+    blog_auto_length: props.settings.blog_auto_length || 'medium',
+    blog_auto_tone: props.settings.blog_auto_tone || 'professional',
+    blog_auto_target_market: props.settings.blog_auto_target_market || 'SMEs & Startups',
+    blog_auto_location: props.settings.blog_auto_location || 'Nairobi, Kenya',
+    blog_auto_expertise: props.settings.blog_auto_expertise || 'intermediate',
 });
+
+const resetDefaultFeeds = () => {
+    form.ai_rss_feeds = (props.defaultRssFeeds || []).join('\n');
+};
+
+const runningDailyNow = ref(false);
+const runDailyBlogFromSettings = async () => {
+    runningDailyNow.value = true;
+    try {
+        const res = await window.axios.post(route('admin.blog-posts.run-daily'));
+        window.toastr?.success(res.data?.message || 'Daily AI blog post created!');
+        router.reload({ only: ['settings'] });
+    } catch (e) {
+        window.toastr?.error(e.response?.data?.message || 'Failed to generate daily blog post.');
+    } finally {
+        runningDailyNow.value = false;
+    }
+};
 
 // Logo preview
 const logoPreview = ref(null);
@@ -351,6 +389,60 @@ const saveSettings = () => {
                 </div>
 
                 <div class="space-y-6">
+                    <!-- Gemini Key Tier Selector -->
+                    <div class="space-y-3">
+                        <label class="block text-xs font-bold uppercase tracking-widest text-white/40">
+                            Gemini API Key Tier
+                        </label>
+                        <div class="grid md:grid-cols-2 gap-4">
+                            <button
+                                type="button"
+                                @click="form.gemini_tier = 'free'"
+                                :class="form.gemini_tier === 'free' ? 'border-sky-400 bg-sky-500/10 ring-1 ring-sky-400/30' : 'border-white/10 bg-white/[0.03] hover:bg-white/[0.06]'"
+                                class="text-left border rounded-2xl p-5 transition space-y-2"
+                            >
+                                <div class="flex items-center justify-between">
+                                    <span class="font-bold text-sm text-white flex items-center gap-2">
+                                        <i class="fas fa-seedling text-sky-400"></i>
+                                        Free Tier
+                                    </span>
+                                    <span
+                                        v-if="form.gemini_tier === 'free'"
+                                        class="text-[10px] font-black uppercase tracking-widest bg-sky-500/20 text-sky-300 px-2.5 py-0.5 rounded-full"
+                                    >
+                                        Active
+                                    </span>
+                                </div>
+                                <p class="text-xs text-white/50 leading-relaxed">
+                                    No image generation or Google Search grounding costs. Sources imagery from uploads &amp; Unsplash / Wikimedia, and pulls fresh tech news from RSS feeds.
+                                </p>
+                            </button>
+
+                            <button
+                                type="button"
+                                @click="form.gemini_tier = 'pro'"
+                                :class="form.gemini_tier === 'pro' ? 'border-amber-400 bg-amber-500/10 ring-1 ring-amber-400/30' : 'border-white/10 bg-white/[0.03] hover:bg-white/[0.06]'"
+                                class="text-left border rounded-2xl p-5 transition space-y-2"
+                            >
+                                <div class="flex items-center justify-between">
+                                    <span class="font-bold text-sm text-white flex items-center gap-2">
+                                        <i class="fas fa-bolt text-amber-400"></i>
+                                        Pro Tier (Pay-As-You-Go)
+                                    </span>
+                                    <span
+                                        v-if="form.gemini_tier === 'pro'"
+                                        class="text-[10px] font-black uppercase tracking-widest bg-amber-500/20 text-amber-300 px-2.5 py-0.5 rounded-full"
+                                    >
+                                        Active
+                                    </span>
+                                </div>
+                                <p class="text-xs text-white/50 leading-relaxed">
+                                    Unlocks Imagen studio image generation/enhancement and live Google Search Grounding for hardware specs and timely blog articles.
+                                </p>
+                            </button>
+                        </div>
+                    </div>
+
                     <!-- API Key Input -->
                     <div>
                         <div class="flex items-center justify-between mb-2">
@@ -453,7 +545,8 @@ const saveSettings = () => {
                                 </option>
                             </select>
                             <p class="text-[11px] text-white/40 mt-2 leading-relaxed">
-                                Powers studio background enhancement and product image generation.
+                                <span v-if="form.gemini_tier === 'free'" class="text-sky-400 font-bold">Pro Tier only — Free Tier automatically looks up Unsplash / Wikimedia stock photos.</span>
+                                <span v-else>Powers studio background enhancement and product/blog image generation.</span>
                             </p>
                         </div>
                     </div>
@@ -471,15 +564,214 @@ const saveSettings = () => {
                             <span>{{ testingGemini ? 'Testing Gemini Connection...' : 'Test API Connection' }}</span>
                         </button>
 
-                        <div v-if="testResult" class="flex-1 max-w-lg">
+                        <div v-if="testResult" class="flex-1 max-w-xl">
                             <div
                                 :class="testResult.success ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' : 'bg-red/10 border-red/30 text-red'"
-                                class="border rounded-xl p-3.5 text-xs flex items-center gap-3 animate-in fade-in"
+                                class="border rounded-xl p-3.5 text-xs flex flex-wrap items-center justify-between gap-3 animate-in fade-in"
                             >
-                                <i :class="testResult.success ? 'fas fa-check-circle' : 'fas fa-exclamation-circle'" class="text-base shrink-0"></i>
-                                <span class="font-medium leading-snug">{{ testResult.message }}</span>
+                                <div class="flex items-center gap-3">
+                                    <i :class="testResult.success ? 'fas fa-check-circle' : 'fas fa-exclamation-circle'" class="text-base shrink-0"></i>
+                                    <span class="font-medium leading-snug">{{ testResult.message }}</span>
+                                </div>
+                                <button
+                                    v-if="testResult.detected_tier && testResult.detected_tier !== form.gemini_tier"
+                                    type="button"
+                                    @click="form.gemini_tier = testResult.detected_tier"
+                                    class="px-3 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white font-bold text-[11px] shrink-0"
+                                >
+                                    Switch to {{ testResult.detected_tier === 'pro' ? 'Pro' : 'Free' }} Tier
+                                </button>
                             </div>
                         </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 4. Free Tier Image Sources & RSS Feeds -->
+            <section class="bg-charcoal-light border border-white/5 rounded-[2.5rem] p-8 md:p-10 space-y-8">
+                <div class="border-b border-white/5 pb-6 flex flex-wrap items-start justify-between gap-4">
+                    <div>
+                        <div class="flex items-center gap-3 mb-1">
+                            <span class="w-8 h-8 rounded-lg bg-sky-500/10 text-sky-400 flex items-center justify-center font-bold text-sm">
+                                <i class="fas fa-rss"></i>
+                            </span>
+                            <h3 class="text-xl font-bold">Free Stock Imagery &amp; RSS Feeds</h3>
+                        </div>
+                        <p class="text-sm text-white/40">
+                            Used on Free Tier (and as fallback on Pro Tier) for product/blog photos and fresh tech journalism context.
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        @click="resetDefaultFeeds"
+                        class="text-xs font-bold text-white/50 hover:text-white bg-white/5 hover:bg-white/10 px-4 py-2 rounded-xl transition"
+                    >
+                        <i class="fas fa-undo mr-1.5"></i>Restore Default Feeds
+                    </button>
+                </div>
+
+                <div class="grid md:grid-cols-2 gap-8">
+                    <div class="space-y-2">
+                        <label class="block text-xs font-bold uppercase tracking-widest text-white/40">
+                            Unsplash Access Key <span class="text-white/25 normal-case">(Optional — Wikimedia keyless fallback always enabled)</span>
+                        </label>
+                        <input
+                            v-model="form.unsplash_access_key"
+                            type="text"
+                            placeholder="Unsplash API Client-ID / Access Key"
+                            class="w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-3.5 text-sm font-mono text-white focus:border-red focus:ring-0"
+                        />
+                        <p class="text-[11px] text-white/35 leading-relaxed">
+                            Free developer apps on unsplash.com get 50 requests/hr. Leave blank to automatically fall back to Wikimedia Commons stock photos.
+                        </p>
+                    </div>
+
+                    <div class="space-y-2">
+                        <label class="block text-xs font-bold uppercase tracking-widest text-white/40">
+                            Tech &amp; Hardware RSS Feed URLs (one per line)
+                        </label>
+                        <textarea
+                            v-model="form.ai_rss_feeds"
+                            rows="4"
+                            placeholder="https://techcrunch.com/feed/&#10;https://www.theverge.com/rss/index.xml"
+                            class="w-full bg-white/5 border border-white/10 rounded-2xl p-4 text-xs font-mono text-white focus:border-red focus:ring-0"
+                        ></textarea>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 5. Daily Auto-Blog Scheduler -->
+            <section class="bg-charcoal-light border border-white/5 rounded-[2.5rem] p-8 md:p-10 space-y-8">
+                <div class="border-b border-white/5 pb-6 flex flex-wrap items-start justify-between gap-4">
+                    <div>
+                        <div class="flex items-center gap-3 mb-1">
+                            <span class="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center font-bold text-sm">
+                                <i class="fas fa-calendar-check"></i>
+                            </span>
+                            <h3 class="text-xl font-bold">Daily AI Auto-Blog Scheduler</h3>
+                        </div>
+                        <p class="text-sm text-white/40">
+                            Automatically research, write, illustrate, and save or publish one fresh article every day using your active Gemini tier.
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        @click="runDailyBlogFromSettings"
+                        :disabled="runningDailyNow || !form.gemini_api_key"
+                        class="px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white rounded-xl font-bold text-xs transition flex items-center gap-2 disabled:opacity-40"
+                    >
+                        <i :class="runningDailyNow ? 'fas fa-spinner fa-spin text-emerald-400' : 'fas fa-play text-emerald-400'"></i>
+                        <span>{{ runningDailyNow ? 'Generating Post...' : 'Run Daily Blog Now' }}</span>
+                    </button>
+                </div>
+
+                <div v-if="settings.blog_auto_last_run?.post_title" class="bg-white/[0.03] border border-white/10 rounded-2xl px-5 py-3.5 text-xs flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-white/50">
+                        Last automated run ({{ settings.blog_auto_last_run.date }} • {{ settings.blog_auto_last_run.tier }} tier):
+                        <strong class="text-white ml-1">{{ settings.blog_auto_last_run.post_title }}</strong>
+                    </span>
+                    <span :class="settings.blog_auto_last_run.published ? 'text-emerald-400' : 'text-amber-300'" class="font-bold uppercase text-[10px]">
+                        {{ settings.blog_auto_last_run.published ? 'Published' : 'Saved as Draft' }}
+                    </span>
+                </div>
+
+                <div class="grid md:grid-cols-3 gap-6">
+                    <div class="flex items-center justify-between bg-white/5 border border-white/10 rounded-2xl p-4">
+                        <div>
+                            <div class="text-sm font-bold text-white">Enable Daily Auto-Blog</div>
+                            <div class="text-[11px] text-white/40">Generates 1 post/day</div>
+                        </div>
+                        <button
+                            type="button"
+                            @click="form.blog_auto_enabled = !form.blog_auto_enabled"
+                            :class="form.blog_auto_enabled ? 'bg-emerald-600' : 'bg-white/10'"
+                            class="w-12 h-6 rounded-full relative transition duration-300 shrink-0"
+                        >
+                            <div :class="form.blog_auto_enabled ? 'translate-x-6' : 'translate-x-1'" class="absolute top-1 w-4 h-4 bg-white rounded-full transition-transform"></div>
+                        </button>
+                    </div>
+
+                    <div class="flex items-center justify-between bg-white/5 border border-white/10 rounded-2xl p-4">
+                        <div>
+                            <div class="text-sm font-bold text-white">Auto-Publish Live</div>
+                            <div class="text-[11px] text-white/40">{{ form.blog_auto_publish ? 'Publishes live immediately' : 'Saves as Draft for review' }}</div>
+                        </div>
+                        <button
+                            type="button"
+                            @click="form.blog_auto_publish = !form.blog_auto_publish"
+                            :class="form.blog_auto_publish ? 'bg-red' : 'bg-white/10'"
+                            class="w-12 h-6 rounded-full relative transition duration-300 shrink-0"
+                        >
+                            <div :class="form.blog_auto_publish ? 'translate-x-6' : 'translate-x-1'" class="absolute top-1 w-4 h-4 bg-white rounded-full transition-transform"></div>
+                        </button>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label class="text-xs font-bold uppercase tracking-widest text-white/40">Daily Run Time</label>
+                        <input
+                            v-model="form.blog_auto_time"
+                            type="time"
+                            class="w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-3 text-sm text-white focus:border-red focus:ring-0"
+                        />
+                    </div>
+                </div>
+
+                <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                    <div class="space-y-1.5">
+                        <label class="text-xs font-bold uppercase tracking-widest text-white/40">Default Blog Category</label>
+                        <select v-model="form.blog_auto_category_id" class="w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-3 text-sm text-white focus:border-red focus:ring-0">
+                            <option value="" class="bg-charcoal">First available category</option>
+                            <option v-for="c in blogCategories" :key="c.id" :value="c.id" class="bg-charcoal">{{ c.name }}</option>
+                        </select>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label class="text-xs font-bold uppercase tracking-widest text-white/40">Default Length</label>
+                        <select v-model="form.blog_auto_length" class="w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-3 text-sm text-white focus:border-red focus:ring-0">
+                            <option value="short" class="bg-charcoal">Short (~500 words)</option>
+                            <option value="medium" class="bg-charcoal">Medium (~1,000 words)</option>
+                            <option value="long" class="bg-charcoal">Long (~1,800 words)</option>
+                        </select>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label class="text-xs font-bold uppercase tracking-widest text-white/40">Default Tone</label>
+                        <select v-model="form.blog_auto_tone" class="w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-3 text-sm text-white focus:border-red focus:ring-0">
+                            <option value="professional" class="bg-charcoal">Professional</option>
+                            <option value="conversational" class="bg-charcoal">Conversational</option>
+                            <option value="technical" class="bg-charcoal">Technical</option>
+                            <option value="buyers_guide" class="bg-charcoal">Buyer's Guide</option>
+                            <option value="editorial" class="bg-charcoal">Editorial</option>
+                        </select>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label class="text-xs font-bold uppercase tracking-widest text-white/40">Default Target Market</label>
+                        <input
+                            v-model="form.blog_auto_target_market"
+                            type="text"
+                            placeholder="SMEs & Startups"
+                            class="w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-3 text-sm text-white focus:border-red focus:ring-0"
+                        />
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label class="text-xs font-bold uppercase tracking-widest text-white/40">Default Location</label>
+                        <input
+                            v-model="form.blog_auto_location"
+                            type="text"
+                            placeholder="Nairobi, Kenya"
+                            class="w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-3 text-sm text-white focus:border-red focus:ring-0"
+                        />
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label class="text-xs font-bold uppercase tracking-widest text-white/40">Default Reader Expertise</label>
+                        <select v-model="form.blog_auto_expertise" class="w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-3 text-sm text-white focus:border-red focus:ring-0">
+                            <option value="beginner" class="bg-charcoal">Beginner</option>
+                            <option value="intermediate" class="bg-charcoal">Intermediate</option>
+                            <option value="expert" class="bg-charcoal">Expert</option>
+                        </select>
                     </div>
                 </div>
             </section>

@@ -1,11 +1,16 @@
 <script setup>
 import { Head, useForm, Link } from '@inertiajs/vue3';
+import { ref, computed } from 'vue';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import QuillEditor from '@/Components/QuillEditor.vue';
+import AiBlogStudio from '@/Components/AiBlogStudio.vue';
 
 const props = defineProps({
     post: Object,
     categories: Array,
+    aiTier: { type: String, default: 'free' },
+    rssFeedsCount: { type: Number, default: 0 },
+    aiDefaults: { type: Object, default: () => ({}) },
 });
 
 const form = useForm({
@@ -15,12 +20,46 @@ const form = useForm({
     excerpt: props.post.excerpt,
     content: props.post.content,
     image_file: null,
-    is_published: props.post.is_published,
+    featured_image: props.post.featured_image || '',
+    is_published: Boolean(props.post.is_published),
+    ai_generated: Boolean(props.post.ai_generated),
+    source_url: props.post.source_url || '',
+    generation_meta: props.post.generation_meta || null,
     _method: 'PATCH',
 });
 
+const localFilePreview = ref(null);
+const previewUrl = computed(() => localFilePreview.value || form.featured_image || null);
+
+const onFileSelected = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    form.image_file = file;
+    if (localFilePreview.value) URL.revokeObjectURL(localFilePreview.value);
+    localFilePreview.value = URL.createObjectURL(file);
+};
+
+const onImageResolved = (path) => {
+    form.featured_image = path;
+    form.image_file = null;
+    if (localFilePreview.value) {
+        URL.revokeObjectURL(localFilePreview.value);
+        localFilePreview.value = null;
+    }
+};
+
 const generateSlug = () => {
-    form.slug = form.title.toLowerCase().replace(/ /g, '-').replace(/[^\w-]+/g, '');
+    form.slug = form.title.toLowerCase().trim().replace(/[^\w\s-]/g, '').replace(/[\s_-]+/g, '-');
+};
+
+const handleAiGenerated = (payload) => {
+    if (payload.title) form.title = payload.title;
+    if (payload.excerpt) form.excerpt = payload.excerpt;
+    if (payload.content) form.content = payload.content;
+    if (payload.featured_image) onImageResolved(payload.featured_image);
+    form.ai_generated = true;
+    form.source_url = payload.source_url || form.source_url;
+    form.generation_meta = payload.meta || form.generation_meta;
 };
 
 const submit = () => {
@@ -32,76 +71,93 @@ const submit = () => {
     <Head title="Edit Blog Post - Admin" />
 
     <AdminLayout>
-        <div class="flex items-center gap-6 mb-12">
+        <div class="flex items-center gap-6 mb-10">
             <Link :href="route('admin.blog-posts.index')" class="w-12 h-12 bg-white/5 hover:bg-white/10 rounded-2xl flex items-center justify-center transition">
                 <i class="fas fa-arrow-left"></i>
             </Link>
-            <h1 class="text-4xl font-black italic tracking-tighter">Edit <span class="text-red">Article.</span></h1>
+            <div>
+                <h1 class="text-4xl font-black italic tracking-tighter">Edit <span class="text-red">Article.</span></h1>
+                <p class="text-xs text-white/40 mt-1">Refine manually or regenerate sections &amp; featured artwork using AI Blog Studio.</p>
+            </div>
         </div>
 
-        <form @submit.prevent="submit" class="grid lg:grid-cols-3 gap-12">
-            <div class="lg:col-span-2 space-y-8">
-                <div class="bg-charcoal-light border border-white/5 rounded-[3rem] p-10 space-y-8">
-                    <div class="space-y-2">
-                        <label class="text-xs font-bold uppercase tracking-widest text-white/30">Title</label>
-                        <input v-model="form.title" @input="generateSlug" type="text" placeholder="Title" class="w-full bg-charcoal border-white/5 rounded-2xl p-5 text-xl font-bold focus:border-red focus:ring-red transition" required />
-                    </div>
+        <div class="space-y-8">
+            <AiBlogStudio
+                :ai-tier="aiTier"
+                :initial-title="form.title"
+                :ai-defaults="aiDefaults"
+                :rss-feeds-count="rssFeedsCount"
+                @generated="handleAiGenerated"
+                @image-selected="onImageResolved"
+            />
 
-                    <div class="space-y-2">
-                        <label class="text-xs font-bold uppercase tracking-widest text-white/30">Slug</label>
-                        <input v-model="form.slug" type="text" placeholder="slug" class="w-full bg-charcoal border-white/5 rounded-2xl p-4 focus:border-red focus:ring-red transition" required />
-                    </div>
+            <form @submit.prevent="submit" class="grid lg:grid-cols-3 gap-10">
+                <div class="lg:col-span-2 space-y-8">
+                    <div class="bg-charcoal-light border border-white/5 rounded-[3rem] p-10 space-y-8">
+                        <div class="space-y-2">
+                            <label class="text-xs font-bold uppercase tracking-widest text-white/30">Title</label>
+                            <input v-model="form.title" @input="generateSlug" type="text" placeholder="Title" class="w-full bg-charcoal border border-white/5 rounded-2xl p-5 text-xl font-bold focus:border-red focus:ring-red transition" required />
+                        </div>
 
-                    <div class="space-y-2">
-                        <label class="text-xs font-bold uppercase tracking-widest text-white/30">Excerpt</label>
-                        <textarea v-model="form.excerpt" rows="3" placeholder="summary" class="w-full bg-charcoal border-white/5 rounded-2xl p-4 focus:border-red focus:ring-red transition"></textarea>
-                    </div>
+                        <div class="space-y-2">
+                            <label class="text-xs font-bold uppercase tracking-widest text-white/30">Slug</label>
+                            <input v-model="form.slug" type="text" placeholder="slug" class="w-full bg-charcoal border border-white/5 rounded-2xl p-4 focus:border-red focus:ring-red transition" required />
+                        </div>
 
-                    <div class="space-y-2">
-                        <label class="text-xs font-bold uppercase tracking-widest text-white/30">Content</label>
-                        <QuillEditor v-model="form.content" />
+                        <div class="space-y-2">
+                            <label class="text-xs font-bold uppercase tracking-widest text-white/30">Excerpt</label>
+                            <textarea v-model="form.excerpt" rows="3" placeholder="summary" class="w-full bg-charcoal border border-white/5 rounded-2xl p-4 focus:border-red focus:ring-red transition"></textarea>
+                        </div>
+
+                        <div class="space-y-2">
+                            <label class="text-xs font-bold uppercase tracking-widest text-white/30">Content</label>
+                            <QuillEditor v-model="form.content" />
+                        </div>
                     </div>
                 </div>
-            </div>
 
-            <div class="space-y-8">
-                <div class="bg-charcoal-light border border-white/5 rounded-[3rem] p-10 space-y-8">
-                    <div class="space-y-2">
-                        <label class="text-xs font-bold uppercase tracking-widest text-white/30">Category</label>
-                        <select v-model="form.blog_category_id" class="w-full bg-charcoal border-white/5 rounded-2xl p-4 focus:border-red focus:ring-red transition" required>
-                            <option v-for="cat in categories" :key="cat.id" :value="cat.id">{{ cat.name }}</option>
-                        </select>
-                    </div>
-
-                    <div class="space-y-2">
-                        <label class="text-xs font-bold uppercase tracking-widest text-white/30">Featured Image</label>
-                        <div v-if="post.featured_image" class="mb-4 rounded-2xl overflow-hidden h-32 relative group">
-                            <img :src="post.featured_image" class="w-full h-full object-cover" />
-                            <div class="absolute inset-0 bg-red/60 flex items-center justify-center opacity-0 group-hover:opacity-100 transition cursor-pointer">
-                                <span class="text-white font-bold text-xs">Change Image</span>
-                            </div>
+                <div class="space-y-8">
+                    <div class="bg-charcoal-light border border-white/5 rounded-[3rem] p-8 space-y-6">
+                        <div class="space-y-2">
+                            <label class="text-xs font-bold uppercase tracking-widest text-white/30">Category</label>
+                            <select v-model="form.blog_category_id" class="w-full bg-charcoal border border-white/5 rounded-2xl p-4 focus:border-red focus:ring-red transition" required>
+                                <option v-for="cat in categories" :key="cat.id" :value="cat.id">{{ cat.name }}</option>
+                            </select>
                         </div>
-                        <div class="relative h-24 bg-charcoal border border-dashed border-white/10 rounded-2xl flex items-center justify-center overflow-hidden">
-                            <input @input="form.image_file = $event.target.files[0]" type="file" class="absolute inset-0 opacity-0 cursor-pointer z-10" />
-                            <div class="text-center">
-                                <i class="fas fa-cloud-upload-alt text-xl text-white/10 mb-1"></i>
-                                <p class="text-[8px] font-bold text-white/20 uppercase tracking-widest">Replace image</p>
-                            </div>
-                        </div>
-                    </div>
 
-                    <div class="flex items-center justify-between p-4 bg-white/5 rounded-2xl">
-                        <span class="text-sm font-bold">Published</span>
-                        <button type="button" @click="form.is_published = !form.is_published" :class="form.is_published ? 'bg-red' : 'bg-white/10'" class="w-12 h-6 rounded-full relative transition duration-300">
-                            <div :class="form.is_published ? 'translate-x-6' : 'translate-x-1'" class="absolute top-1 w-4 h-4 bg-white rounded-full transition-transform duration-300"></div>
+                        <div class="space-y-2">
+                            <label class="text-xs font-bold uppercase tracking-widest text-white/30">Featured Image</label>
+                            <div v-if="previewUrl" class="mb-3 rounded-2xl overflow-hidden h-40 relative group border border-white/10">
+                                <img :src="previewUrl" class="w-full h-full object-cover" />
+                            </div>
+                            <div class="relative h-24 bg-charcoal border border-dashed border-white/10 hover:border-red/40 rounded-2xl flex items-center justify-center overflow-hidden transition">
+                                <input @input="onFileSelected" type="file" accept="image/*" class="absolute inset-0 opacity-0 cursor-pointer z-10" />
+                                <div class="text-center">
+                                    <i class="fas fa-cloud-upload-alt text-xl text-white/20 mb-1"></i>
+                                    <p class="text-[9px] font-bold text-white/30 uppercase tracking-widest">Upload Replacement</p>
+                                </div>
+                            </div>
+                            <input
+                                v-model="form.featured_image"
+                                type="text"
+                                placeholder="/storage/blog/... or https://..."
+                                class="w-full bg-charcoal border border-white/5 rounded-xl px-3 py-2 text-xs text-white/70 focus:border-red focus:ring-0"
+                            />
+                        </div>
+
+                        <div class="flex items-center justify-between p-4 bg-white/5 rounded-2xl">
+                            <span class="text-sm font-bold">Published</span>
+                            <button type="button" @click="form.is_published = !form.is_published" :class="form.is_published ? 'bg-red' : 'bg-white/10'" class="w-12 h-6 rounded-full relative transition duration-300">
+                                <div :class="form.is_published ? 'translate-x-6' : 'translate-x-1'" class="absolute top-1 w-4 h-4 bg-white rounded-full transition-transform duration-300"></div>
+                            </button>
+                        </div>
+
+                        <button type="submit" class="w-full bg-red hover:bg-red-light text-white font-black py-5 rounded-2xl transition shadow-xl shadow-red/20 uppercase tracking-widest text-sm" :disabled="form.processing">
+                            {{ form.processing ? 'Updating...' : 'Update Article' }}
                         </button>
                     </div>
-
-                    <button type="submit" class="w-full bg-red hover:bg-red-light text-white font-black py-5 rounded-2xl transition shadow-xl shadow-red/20 uppercase tracking-widest text-sm" :disabled="form.processing">
-                        {{ form.processing ? 'Updating...' : 'Update Article' }}
-                    </button>
                 </div>
-            </div>
-        </form>
+            </form>
+        </div>
     </AdminLayout>
 </template>

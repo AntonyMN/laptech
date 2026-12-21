@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Jobs\ProcessAiTaskJob;
 use App\Models\AiTask;
 use App\Models\Product;
+use App\Services\FreeImageService;
+use App\Services\GeminiService;
 use App\Services\HtmlSanitizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,21 +19,26 @@ class AiProductController extends Controller
     /**
      * Start an AI batch product generation task.
      */
-    public function generateBatch(Request $request): JsonResponse
+    public function generateBatch(Request $request, GeminiService $gemini): JsonResponse
     {
         $request->validate([
             'prompt' => 'nullable|string',
             'category_id' => 'nullable|exists:categories,id',
             'images.*' => 'nullable|image|max:10240',
-            'image_flags' => 'nullable', // JSON string or array of bools
+            'image_flags' => 'nullable', // Legacy JSON string or array of bools
+            'items' => 'nullable', // JSON array: [{ image_index, description, image_action, category_id }]
         ]);
+
+        $tier = $gemini->getTier();
 
         $task = AiTask::create([
             'user_id' => $request->user()?->id,
             'type' => 'create_products',
             'status' => 'pending',
             'progress' => 0,
-            'status_message' => 'Queued for processing...',
+            'status_message' => $tier === 'pro'
+                ? 'Queued for Gemini Pro analysis & studio imagery...'
+                : 'Queued for Gemini Free Tier extraction...',
         ]);
 
         // Parse image flags (whether to modify each uploaded image)
@@ -40,6 +47,14 @@ class AiProductController extends Controller
             $flags = json_decode($flags, true) ?: [];
         } elseif (! is_array($flags)) {
             $flags = [];
+        }
+
+        // Parse per-product item configurations from Step 1 & Step 2
+        $itemConfigs = $request->input('items');
+        if (is_string($itemConfigs)) {
+            $itemConfigs = json_decode($itemConfigs, true) ?: [];
+        } elseif (! is_array($itemConfigs)) {
+            $itemConfigs = [];
         }
 
         $savedImages = [];
@@ -55,9 +70,19 @@ class AiProductController extends Controller
                 $file->move($tempDir, $name);
                 $fullPath = $tempDir . '/' . $name;
 
-                $savedImages[] = [
+                // Resolve matching config's image_action if present
+                $matchedAction = null;
+                foreach ($itemConfigs as $cfg) {
+                    if (isset($cfg['image_index']) && (int) $cfg['image_index'] === (int) $idx) {
+                        $matchedAction = $cfg['image_action'] ?? null;
+                        break;
+                    }
+                }
+
+                $savedImages[$idx] = [
                     'path' => $fullPath,
-                    'modify_image' => !empty($flags[$idx]),
+                    'modify_image' => !empty($flags[$idx]) || in_array($matchedAction, ['lookup', 'ai_generate'], true),
+                    'image_action' => $matchedAction ?? (!empty($flags[$idx]) ? ($tier === 'pro' ? 'ai_generate' : 'lookup') : 'keep'),
                     'original_name' => $file->getClientOriginalName(),
                 ];
             }
@@ -65,9 +90,11 @@ class AiProductController extends Controller
 
         $task->update([
             'payload' => [
+                'tier' => $tier,
                 'prompt' => $request->input('prompt', ''),
                 'category_id' => $request->input('category_id'),
                 'images' => $savedImages,
+                'item_configs' => $itemConfigs,
             ],
         ]);
 
@@ -76,6 +103,7 @@ class AiProductController extends Controller
         return response()->json([
             'success' => true,
             'task_id' => $task->id,
+            'tier' => $tier,
             'status' => 'pending',
         ]);
     }
@@ -263,22 +291,30 @@ class AiProductController extends Controller
     }
 
     /**
-     * Start image regeneration task for a product.
+     * Start image regeneration or free stock replacement task for a product.
      */
-    public function regenerateImage(Request $request): JsonResponse
+    public function regenerateImage(Request $request, GeminiService $gemini): JsonResponse
     {
         $validated = $request->validate([
             'product_id' => 'nullable|exists:products,id',
             'product_name' => 'nullable|string',
             'prompt' => 'nullable|string',
+            'action' => 'nullable|string|in:keep,lookup,ai_generate,auto',
+            'source_image_path' => 'nullable|string',
         ]);
+
+        $tier = $gemini->getTier();
+        $action = $validated['action'] ?? ($tier === 'pro' ? 'ai_generate' : 'lookup');
+        $validated['action'] = $action;
 
         $task = AiTask::create([
             'user_id' => $request->user()?->id,
             'type' => 'regenerate_image',
             'status' => 'pending',
             'progress' => 0,
-            'status_message' => 'Preparing image generation...',
+            'status_message' => ($tier !== 'pro' || $action === 'lookup')
+                ? 'Searching free stock imagery (Unsplash / Wikimedia)...'
+                : 'Preparing AI studio image generation...',
             'payload' => $validated,
         ]);
 
@@ -287,6 +323,55 @@ class AiProductController extends Controller
         return response()->json([
             'success' => true,
             'task_id' => $task->id,
+            'tier' => $tier,
+        ]);
+    }
+
+    /**
+     * Search royalty-free stock photos (Unsplash / Wikimedia) for product image selection.
+     */
+    public function searchStockImages(Request $request, FreeImageService $freeImages): JsonResponse
+    {
+        $validated = $request->validate([
+            'query' => 'required|string|max:200',
+            'limit' => 'nullable|integer|min:1|max:12',
+        ]);
+
+        $results = $freeImages->search($validated['query'], $validated['limit'] ?? 6);
+
+        return response()->json([
+            'success' => true,
+            'query' => $validated['query'],
+            'images' => $results,
+        ]);
+    }
+
+    /**
+     * Download a selected stock photo URL locally for a product so it survives preview/commit.
+     */
+    public function selectStockImage(Request $request, FreeImageService $freeImages): JsonResponse
+    {
+        $validated = $request->validate([
+            'remote_url' => 'required|url|max:1000',
+            'product_name' => 'nullable|string|max:200',
+        ]);
+
+        $localUrl = $freeImages->downloadToPublic(
+            $validated['remote_url'],
+            'images/products/ai',
+            $validated['product_name'] ?? 'product'
+        );
+
+        if (! $localUrl) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Could not download selected stock image.',
+            ], 422);
+        }
+
+        return response()->json([
+            'success' => true,
+            'image' => $localUrl,
         ]);
     }
 

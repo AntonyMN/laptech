@@ -9,13 +9,24 @@ class BlogPost extends Model
     use \App\Models\Concerns\Auditable;
 
     protected $fillable = [
-        'blog_category_id', 'title', 'slug', 'excerpt', 'content', 
-        'featured_image', 'is_published', 'published_at'
+        'blog_category_id',
+        'title',
+        'slug',
+        'excerpt',
+        'content',
+        'featured_image',
+        'is_published',
+        'published_at',
+        'ai_generated',
+        'source_url',
+        'generation_meta',
     ];
 
     protected $casts = [
         'is_published' => 'boolean',
+        'ai_generated' => 'boolean',
         'published_at' => 'datetime',
+        'generation_meta' => 'array',
     ];
 
     public function category()

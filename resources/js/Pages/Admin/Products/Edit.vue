@@ -1,12 +1,15 @@
 <script setup>
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import { useForm, Link } from '@inertiajs/vue3';
-import { ref, onMounted, onBeforeUnmount } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 
 const props = defineProps({
     product: Object,
     categories: Array,
+    aiTier: { type: String, default: 'free' },
 });
+
+const isPro = computed(() => props.aiTier === 'pro');
 
 const form = useForm({
     name: props.product.name,
@@ -155,15 +158,69 @@ const triggerRegenerateContent = async () => {
     }
 };
 
+const stockQuery = ref(props.product.name || '');
+const stockResults = ref([]);
+const stockLoading = ref(false);
+
+const openAiImageModal = () => {
+    stockQuery.value = form.name;
+    stockResults.value = [];
+    showAiImageDialog.value = true;
+    if (!isPro.value) {
+        searchStockImages();
+    }
+};
+
+const searchStockImages = async () => {
+    if (!stockQuery.value.trim()) return;
+    stockLoading.value = true;
+    try {
+        const res = await window.axios.post(route('admin.products.ai.stock-images'), {
+            query: stockQuery.value.trim(),
+            limit: 6,
+        });
+        stockResults.value = res.data?.images || [];
+    } catch (err) {
+        window.toastr?.error('Failed to search free stock images.');
+    } finally {
+        stockLoading.value = false;
+    }
+};
+
+const selectStockCandidate = async (img) => {
+    aiImageBusy.value = true;
+    aiStatusMessage.value = 'Downloading selected free stock photo...';
+    try {
+        const res = await window.axios.post(route('admin.products.ai.select-stock-image'), {
+            remote_url: img.url,
+            product_name: form.name,
+        });
+        if (res.data?.image) {
+            form.image = res.data.image;
+            form.image_file = null;
+            window.toastr?.success('Stock photo applied!');
+            showAiImageDialog.value = false;
+        }
+    } catch (err) {
+        window.toastr?.error(err.response?.data?.message || 'Failed to save stock photo.');
+    } finally {
+        aiImageBusy.value = false;
+    }
+};
+
 const triggerRegenerateImage = async () => {
     aiImageBusy.value = true;
-    aiStatusMessage.value = 'Contacting Gemini Imagen / Multimodal service...';
+    const action = isPro.value ? 'ai_generate' : 'lookup';
+    aiStatusMessage.value = isPro.value
+        ? 'Generating AI studio imagery (Pro Tier)...'
+        : 'Auto-matching free stock photo (Free Tier)...';
 
     try {
         const payload = {
             product_id: props.product.id,
             product_name: form.name,
-            prompt: aiImagePrompt.value,
+            prompt: isPro.value ? aiImagePrompt.value : (stockQuery.value || form.name),
+            action,
         };
 
         const res = await window.axios.post(route('admin.products.ai.regenerate-image'), payload);
@@ -174,15 +231,15 @@ const triggerRegenerateImage = async () => {
                 form.image = result.image;
                 form.image_file = null;
             }
-            window.toastr?.success('Product image regenerated with AI!');
+            window.toastr?.success(isPro.value ? 'Product image regenerated with AI!' : 'Free stock photo applied!');
             showAiImageDialog.value = false;
             aiImageBusy.value = false;
         }, (errMsg) => {
-            window.toastr?.error(errMsg || 'Image generation failed.');
+            window.toastr?.error(errMsg || 'Image update failed.');
             aiImageBusy.value = false;
         });
     } catch (err) {
-        window.toastr?.error(err.response?.data?.message || 'Failed to dispatch AI image task.');
+        window.toastr?.error(err.response?.data?.message || 'Failed to dispatch image task.');
         aiImageBusy.value = false;
     }
 };
@@ -253,13 +310,13 @@ const triggerRegenerateImage = async () => {
                             <label class="text-xs font-bold uppercase tracking-widest text-white/30">Product Image</label>
                             <button
                                 type="button"
-                                @click="showAiImageDialog = true"
+                                @click="openAiImageModal"
                                 :disabled="aiImageBusy"
                                 class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red/10 hover:bg-red/20 text-red text-xs font-bold transition disabled:opacity-50"
                             >
                                 <i v-if="aiImageBusy" class="fas fa-circle-notch fa-spin text-xs"></i>
-                                <i v-else class="fas fa-wand-magic-sparkles text-xs"></i>
-                                {{ aiImageBusy ? 'Rendering...' : 'Regenerate Image with AI' }}
+                                <i v-else :class="isPro ? 'fas fa-wand-magic-sparkles text-xs' : 'fas fa-images text-xs'"></i>
+                                {{ aiImageBusy ? 'Working...' : (isPro ? 'Regenerate Image with AI' : 'Find Free Stock Image') }}
                             </button>
                         </div>
                         <div class="grid md:grid-cols-2 gap-8">
@@ -369,15 +426,20 @@ const triggerRegenerateImage = async () => {
             <!-- Sub-dialog for Image -->
             <div v-if="showAiImageDialog" class="fixed inset-0 z-[80] flex items-center justify-center p-4">
                 <div class="fixed inset-0 bg-black/80 backdrop-blur-sm" @click="!aiImageBusy && (showAiImageDialog = false)"></div>
-                <div class="relative w-full max-w-lg bg-charcoal-light border border-white/15 rounded-3xl shadow-2xl p-8 text-white space-y-5">
+                <div class="relative w-full max-w-xl bg-charcoal-light border border-white/15 rounded-3xl shadow-2xl p-8 text-white space-y-5">
                     <div class="flex items-center justify-between">
                         <div class="flex items-center gap-3">
                             <span class="w-10 h-10 rounded-xl bg-red/15 flex items-center justify-center text-red">
-                                <i class="fas fa-image"></i>
+                                <i :class="isPro ? 'fas fa-image' : 'fas fa-search'"></i>
                             </span>
                             <div>
-                                <h4 class="font-bold text-lg">Regenerate Image with AI</h4>
-                                <p class="text-xs text-white/40">Studio render for {{ form.name }}</p>
+                                <div class="flex items-center gap-2">
+                                    <h4 class="font-bold text-lg">{{ isPro ? 'Regenerate Image with AI' : 'Look Up Free Stock Image' }}</h4>
+                                    <span :class="isPro ? 'text-amber-400 bg-amber-500/10 border-amber-500/30' : 'text-sky-400 bg-sky-500/10 border-sky-500/30'" class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border">
+                                        {{ isPro ? 'Pro Tier' : 'Free Tier' }}
+                                    </span>
+                                </div>
+                                <p class="text-xs text-white/40">{{ isPro ? `Studio render or free stock photo for ${form.name}` : `Search Unsplash / Wikimedia for ${form.name}` }}</p>
                             </div>
                         </div>
                         <button v-if="!aiImageBusy" type="button" @click="showAiImageDialog = false" class="text-white/40 hover:text-white">
@@ -385,15 +447,51 @@ const triggerRegenerateImage = async () => {
                         </button>
                     </div>
 
-                    <div class="space-y-2">
-                        <label class="text-xs font-bold uppercase tracking-widest text-white/40">Rendering Prompt (Optional)</label>
-                        <textarea v-model="aiImagePrompt" :disabled="aiImageBusy" rows="3" placeholder="e.g. Crisp white studio background, subtle ground reflection, angled view..." class="w-full bg-charcoal border border-white/10 rounded-xl p-3 text-sm focus:border-red focus:ring-0 transition"></textarea>
+                    <div class="space-y-3 bg-charcoal/70 border border-white/10 rounded-2xl p-4">
+                        <label class="text-xs font-bold uppercase tracking-widest text-white/40 block">Search Free Stock Photos (Unsplash / Wikimedia)</label>
+                        <div class="flex gap-2">
+                            <input
+                                v-model="stockQuery"
+                                @keyup.enter="searchStockImages"
+                                type="text"
+                                placeholder="e.g. HP EliteBook laptop"
+                                class="flex-1 bg-charcoal border border-white/10 rounded-xl px-3 py-2 text-sm focus:border-sky-400 focus:ring-0"
+                            />
+                            <button
+                                type="button"
+                                @click="searchStockImages"
+                                :disabled="stockLoading"
+                                class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-bold transition"
+                            >
+                                {{ stockLoading ? 'Searching...' : 'Search' }}
+                            </button>
+                        </div>
+                        <div v-if="stockResults.length > 0" class="grid grid-cols-3 gap-3 pt-1">
+                            <button
+                                v-for="img in stockResults"
+                                :key="img.id"
+                                type="button"
+                                @click="selectStockCandidate(img)"
+                                :disabled="aiImageBusy"
+                                class="group relative aspect-[4/3] rounded-xl overflow-hidden border border-white/10 hover:border-sky-400 transition"
+                            >
+                                <img :src="img.thumb" :alt="img.alt" class="w-full h-full object-cover" />
+                                <span class="absolute inset-x-0 bottom-0 bg-black/75 text-[10px] text-white px-2 py-0.5 truncate opacity-0 group-hover:opacity-100 transition">
+                                    Use ({{ img.credit }})
+                                </span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div v-if="isPro" class="space-y-2">
+                        <label class="text-xs font-bold uppercase tracking-widest text-white/40">Or Studio Rendering Prompt (Pro Tier)</label>
+                        <textarea v-model="aiImagePrompt" :disabled="aiImageBusy" rows="2" placeholder="e.g. Crisp white studio background, subtle ground reflection, angled view..." class="w-full bg-charcoal border border-white/10 rounded-xl p-3 text-sm focus:border-red focus:ring-0 transition"></textarea>
                     </div>
 
                     <div v-if="aiImageBusy" class="p-4 bg-red/10 border border-red/20 rounded-xl flex items-center gap-3 text-red text-sm">
                         <i class="fas fa-circle-notch fa-spin text-lg shrink-0"></i>
                         <div>
-                            <div class="font-bold text-xs uppercase tracking-wider">Rendering Imagery</div>
+                            <div class="font-bold text-xs uppercase tracking-wider">{{ isPro ? 'Rendering Imagery' : 'Fetching Image' }}</div>
                             <div class="text-xs opacity-80">{{ aiStatusMessage }}</div>
                         </div>
                     </div>
@@ -403,7 +501,7 @@ const triggerRegenerateImage = async () => {
                         <button type="button" @click="triggerRegenerateImage" :disabled="aiImageBusy" class="inline-flex items-center gap-2 bg-red hover:bg-red-light text-white px-6 py-2.5 rounded-xl font-bold text-sm transition">
                             <i v-if="aiImageBusy" class="fas fa-circle-notch fa-spin"></i>
                             <i v-else class="fas fa-sparkles"></i>
-                            {{ aiImageBusy ? 'Rendering...' : 'Render Image' }}
+                            {{ aiImageBusy ? 'Working...' : (isPro ? 'Render AI Image' : 'Auto-Match Stock Image') }}
                         </button>
                     </div>
                 </div>
