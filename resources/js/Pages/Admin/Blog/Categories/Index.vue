@@ -5,7 +5,7 @@ import AdminSectionTabs from '@/Components/AdminSectionTabs.vue';
 import { ref } from 'vue';
 
 const blogTabs = [
-    { label: 'Articles', href: route('admin.blog-posts.index'), icon: 'fas fa-feather', active: false },
+    { label: 'Blog Posts', href: route('admin.blog-posts.index'), icon: 'fas fa-feather', active: false },
     { label: 'Blog Categories', href: route('admin.blog-categories.index'), icon: 'fas fa-folder-open', active: true },
 ];
 

@@ -16,7 +16,7 @@ const props = defineProps({
 });
 
 const blogTabs = [
-    { label: 'Articles', href: route('admin.blog-posts.index'), icon: 'fas fa-feather', active: true },
+    { label: 'Blog Posts', href: route('admin.blog-posts.index'), icon: 'fas fa-feather', active: true },
     { label: 'Blog Categories', href: route('admin.blog-categories.index'), icon: 'fas fa-folder-open', active: false },
 ];
 
@@ -169,7 +169,7 @@ const runAutoBlogNow = async () => {
         <AdminSectionTabs :tabs="blogTabs" />
 
         <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
-            <h1 class="text-3xl font-black italic tracking-tighter">Editorial <span class="text-red">Archive.</span></h1>
+            <h1 class="text-3xl font-black italic tracking-tighter">Blog <span class="text-red">Posts.</span></h1>
             <div class="flex flex-wrap items-center gap-3">
                 <div class="relative">
                     <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-white/30 text-xs"></i>

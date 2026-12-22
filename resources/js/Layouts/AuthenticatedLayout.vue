@@ -144,7 +144,7 @@ const navItemClass = (active) => active
                         class="flex items-center gap-3 px-3.5 py-2 rounded-xl text-muted hover:bg-surface-muted hover:text-ink transition"
                     >
                         <i class="fas fa-feather w-4 text-center text-xs"></i>
-                        <span>Laptech Journal</span>
+                        <span>Laptech Blog</span>
                     </Link>
 
                     <Link

@@ -148,7 +148,7 @@ const isFeaturedOddLead = (index) => props.posts.data.length % 2 === 1 && index 
                         <span class="text-ink font-semibold">Blog</span>
                     </nav>
                     <h1 class="text-3xl md:text-4xl font-heading font-extrabold tracking-tight">
-                        Laptech <span class="text-red">Journal</span>
+                        Laptech <span class="text-red">Blog</span>
                     </h1>
                     <p class="text-muted text-sm md:text-base mt-1.5 max-w-2xl">
                         Buying guides, enterprise insights, practical tech tips, and Nairobi market updates.
@@ -353,7 +353,7 @@ const isFeaturedOddLead = (index) => props.posts.data.length % 2 === 1 && index 
                         </button>
                     </div>
 
-                    <!-- Responsive Balanced Editorial Grid -->
+                    <!-- Responsive Balanced Blog Grid -->
                     <div v-if="posts.data.length > 0" class="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <Link
                             v-for="(post, index) in posts.data"
@@ -408,7 +408,7 @@ const isFeaturedOddLead = (index) => props.posts.data.length % 2 === 1 && index 
                                 </div>
 
                                 <div class="flex items-center justify-between pt-4 border-t border-line mt-auto">
-                                    <span class="text-xs font-semibold text-muted">Laptech Editorial</span>
+                                    <span class="text-xs font-semibold text-muted">Laptech Blog</span>
                                     <span class="text-red font-bold text-xs flex items-center gap-2 group-hover:gap-3 transition-all">
                                         Read Article <i class="fas fa-arrow-right"></i>
                                     </span>
