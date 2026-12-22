@@ -32,6 +32,20 @@ class DashboardController extends Controller
         $totalQuotes = Quote::count();
         $pendingQuotes = Quote::where('status', 'pending')->count();
         $totalUsers = User::count();
+        $pendingBlogDrafts = \App\Models\BlogPost::pendingAutoPublish()
+            ->with('category')
+            ->orderBy('auto_publish_at')
+            ->get()
+            ->map(fn ($post) => [
+                'id' => $post->id,
+                'title' => $post->title,
+                'slug' => $post->slug,
+                'excerpt' => $post->excerpt,
+                'category_name' => $post->category?->name ?? 'General',
+                'auto_publish_at' => $post->auto_publish_at?->toIso8601String(),
+                'seconds_remaining' => max(0, (int) now()->diffInSeconds($post->auto_publish_at, false)),
+            ])
+            ->values();
 
         $recentOrders = Order::latest()
             ->limit(6)
@@ -51,6 +65,21 @@ class DashboardController extends Controller
 
         // Generate actionable alerts
         $alerts = [];
+
+        if ($pendingBlogDrafts->isNotEmpty()) {
+            $nextDraft = $pendingBlogDrafts->first();
+            $minsLeft = max(1, (int) ceil($nextDraft['seconds_remaining'] / 60));
+            $alerts[] = [
+                'id' => 'blog_hitl_countdown',
+                'type' => 'warning',
+                'title' => 'AI Blog Draft Auto-Publishing Soon',
+                'message' => "\"{$nextDraft['title']}\" publishes in {$minsLeft} min unless stopped.",
+                'count' => $pendingBlogDrafts->count(),
+                'action_tab' => 'blog',
+                'post_id' => $nextDraft['id'],
+                'auto_publish_at' => $nextDraft['auto_publish_at'],
+            ];
+        }
 
         if ($lowStockProducts->count() > 0) {
             $alerts[] = [
@@ -134,6 +163,7 @@ class DashboardController extends Controller
                 'total_users' => $totalUsers,
             ],
             'alerts' => $alerts,
+            'pending_blog_drafts' => $pendingBlogDrafts,
             'quick_links' => $quickLinks,
             'recent_orders' => $recentOrders,
             'server_time' => now()->toIso8601String(),

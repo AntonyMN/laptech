@@ -28,3 +28,7 @@ Schedule::command('blog:generate-daily')
     ->timezone('Africa/Nairobi')
     ->withoutOverlapping()
     ->onOneServer();
+
+Schedule::command('blog:publish-pending')
+    ->everyMinute()
+    ->withoutOverlapping();

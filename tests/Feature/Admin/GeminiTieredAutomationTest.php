@@ -554,4 +554,84 @@ XML;
         $this->assertStringContainsString('Black Friday', $capturedUser);
         $this->assertSame('Black Friday', $result['observances'][0]['name'] ?? null);
     }
+
+    public function test_hitl_blog_draft_countdown_auto_publishes_unless_stopped(): void
+    {
+        \Illuminate\Support\Facades\Event::fake([
+            \App\Events\BlogDraftReadyForReview::class,
+            \App\Events\BlogPostAutoPublished::class,
+        ]);
+
+        Storage::fake('public');
+        Setting::set('gemini_tier', 'free');
+        Setting::set('blog_auto_enabled', '1', 'boolean');
+        Setting::set('blog_auto_publish', '0', 'boolean'); // Save to drafts + start HITL countdown
+        Setting::set('blog_auto_hitl_minutes', '60');
+        Setting::set('blog_auto_category_id', $this->blogCategory->id);
+        Setting::set('ai_rss_feeds', [], 'json');
+
+        Http::fake([
+            'generativelanguage.googleapis.com/v1beta/models/*' => Http::response([
+                'candidates' => [[
+                    'content' => [
+                        'parts' => [[
+                            'text' => json_encode([
+                                'title' => 'HITL Timed Editorial Draft',
+                                'slug' => 'hitl-timed-editorial-draft',
+                                'excerpt' => 'Short summary.',
+                                'content' => '<h2>Ready</h2><p>Wait 60 minutes.</p>',
+                                'image_query' => 'laptop desk',
+                            ]),
+                        ]],
+                    ],
+                ]],
+            ], 200),
+            'commons.wikimedia.org/w/api.php*' => Http::response(['query' => ['pages' => []]], 200),
+        ]);
+
+        $this->artisan('blog:generate-daily --force')->assertExitCode(0);
+
+        $post = BlogPost::where('slug', 'hitl-timed-editorial-draft')->firstOrFail();
+        $this->assertFalse((bool) $post->is_published);
+        $this->assertFalse((bool) $post->auto_publish_cancelled);
+        $this->assertNotNull($post->auto_publish_at);
+        \Illuminate\Support\Facades\Event::assertDispatched(\App\Events\BlogDraftReadyForReview::class);
+
+        // API Dashboard exposes pending countdown alert
+        $token = $this->admin->createToken('mobile-test')->plainTextToken;
+        $dash = $this->withToken($token)->getJson('/api/v1/dashboard');
+        $dash->assertOk();
+        $this->assertSame($post->id, $dash->json('pending_blog_drafts.0.id'));
+
+        // Stop countdown from mobile API -> stays draft forever
+        $this->withToken($token)
+            ->postJson("/api/v1/blog-posts/{$post->id}/cancel-countdown")
+            ->assertOk();
+
+        $post->refresh();
+        $this->assertTrue((bool) $post->auto_publish_cancelled);
+        $this->assertNull($post->auto_publish_at);
+
+        // Simulate a second uncancelled due post -> blog:publish-pending publishes it
+        $duePost = BlogPost::create([
+            'blog_category_id' => $this->blogCategory->id,
+            'title' => 'Due Countdown Article',
+            'slug' => 'due-countdown-article',
+            'excerpt' => 'Summary',
+            'content' => '<p>Auto-publish now.</p>',
+            'is_published' => false,
+            'auto_publish_at' => now()->subMinute(),
+            'auto_publish_cancelled' => false,
+            'ai_generated' => true,
+        ]);
+
+        $this->artisan('blog:publish-pending')->assertExitCode(0);
+
+        $post->refresh();
+        $duePost->refresh();
+        $this->assertFalse((bool) $post->is_published);
+        $this->assertTrue((bool) $duePost->is_published);
+        $this->assertNull($duePost->auto_publish_at);
+        \Illuminate\Support\Facades\Event::assertDispatched(\App\Events\BlogPostAutoPublished::class);
+    }
 }

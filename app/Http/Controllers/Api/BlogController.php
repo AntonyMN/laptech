@@ -42,6 +42,7 @@ class BlogController extends Controller
             'total' => BlogPost::count(),
             'published' => BlogPost::where('is_published', true)->count(),
             'drafts' => BlogPost::where('is_published', false)->count(),
+            'pending_countdown' => BlogPost::pendingAutoPublish()->count(),
             'categories_count' => BlogCategory::count(),
         ];
 
@@ -142,6 +143,8 @@ class BlogController extends Controller
     {
         $post = BlogPost::with('category')->findOrFail($id);
         $post->is_published = ! $post->is_published;
+        $post->auto_publish_at = null;
+        $post->auto_publish_cancelled = false;
         if ($post->is_published && ! $post->published_at) {
             $post->published_at = now();
         }
@@ -149,6 +152,22 @@ class BlogController extends Controller
 
         return response()->json([
             'message' => $post->is_published ? 'Article published.' : 'Article reverted to draft.',
+            'post' => $post,
+        ]);
+    }
+
+    /**
+     * Cancel an active HITL auto-publish countdown and keep the article as a draft.
+     */
+    public function cancelAutoPublish($id): JsonResponse
+    {
+        $post = BlogPost::with('category')->findOrFail($id);
+        $post->auto_publish_at = null;
+        $post->auto_publish_cancelled = true;
+        $post->save();
+
+        return response()->json([
+            'message' => 'Auto-publish countdown stopped. Article remains in drafts.',
             'post' => $post,
         ]);
     }

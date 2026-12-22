@@ -66,6 +66,7 @@ const form = useForm({
     blog_auto_enabled: Boolean(props.settings.blog_auto_enabled),
     blog_auto_time: props.settings.blog_auto_time || '08:00',
     blog_auto_publish: Boolean(props.settings.blog_auto_publish),
+    blog_auto_hitl_minutes: props.settings.blog_auto_hitl_minutes ?? 60,
     blog_auto_category_id: props.settings.blog_auto_category_id || '',
     blog_auto_length: props.settings.blog_auto_length || 'medium',
     blog_auto_tone: props.settings.blog_auto_tone || 'professional',
@@ -691,7 +692,7 @@ const saveSettings = () => {
                     </span>
                 </div>
 
-                <div class="grid md:grid-cols-3 gap-6">
+                <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-5">
                     <div class="flex items-center justify-between bg-white/5 border border-white/10 rounded-2xl p-4">
                         <div>
                             <div class="text-sm font-bold text-white">Enable Daily Auto-Blog</div>
@@ -709,8 +710,8 @@ const saveSettings = () => {
 
                     <div class="flex items-center justify-between bg-white/5 border border-white/10 rounded-2xl p-4">
                         <div>
-                            <div class="text-sm font-bold text-white">Auto-Publish Live</div>
-                            <div class="text-[11px] text-white/40">{{ form.blog_auto_publish ? 'Publishes live immediately' : 'Saves as Draft for review' }}</div>
+                            <div class="text-sm font-bold text-white">Auto-Publish Immediately</div>
+                            <div class="text-[11px] text-white/40">{{ form.blog_auto_publish ? 'Skips draft countdown' : 'Saves as Draft + countdown' }}</div>
                         </div>
                         <button
                             type="button"
@@ -723,7 +724,18 @@ const saveSettings = () => {
                     </div>
 
                     <div class="space-y-1.5">
-                        <label class="text-xs font-bold uppercase tracking-widest text-white/40">Daily Run Time</label>
+                        <label class="text-xs font-bold uppercase tracking-widest text-white/40">HITL Countdown (Mins)</label>
+                        <input
+                            v-model.number="form.blog_auto_hitl_minutes"
+                            type="number"
+                            min="0"
+                            max="1440"
+                            class="w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-3 text-sm text-white focus:border-red focus:ring-0"
+                        />
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label class="text-xs font-bold uppercase tracking-widest text-white/40">Daily Run Time (EAT)</label>
                         <input
                             v-model="form.blog_auto_time"
                             type="time"

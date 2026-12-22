@@ -1,6 +1,6 @@
 <script setup>
 import { Head, Link, useForm, router } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { ref, onMounted, onUnmounted } from 'vue';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 
 const props = defineProps({
@@ -11,6 +11,52 @@ const props = defineProps({
 
 const form = useForm({});
 const runningDaily = ref(false);
+const nowMs = ref(Date.now());
+let tickTimer = null;
+
+onMounted(() => {
+    tickTimer = setInterval(() => {
+        nowMs.value = Date.now();
+    }, 1000);
+});
+
+onUnmounted(() => {
+    clearInterval(tickTimer);
+});
+
+const remainingSeconds = (post) => {
+    if (!post?.auto_publish_at || post.is_published || post.auto_publish_cancelled) {
+        return 0;
+    }
+    const diff = Math.floor((new Date(post.auto_publish_at).getTime() - nowMs.value) / 1000);
+    return Math.max(0, diff);
+};
+
+const formatCountdown = (seconds) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+};
+
+const stopCountdown = async (post) => {
+    try {
+        await window.axios.post(route('admin.blog-posts.cancel-countdown', post.id));
+        window.toastr?.success('Auto-publish countdown stopped. Kept as draft.');
+        router.reload({ only: ['posts'] });
+    } catch (e) {
+        window.toastr?.error('Failed to stop auto-publish countdown.');
+    }
+};
+
+const publishNow = async (post) => {
+    try {
+        await window.axios.post(route('admin.blog-posts.publish-now', post.id));
+        window.toastr?.success('Article published immediately.');
+        router.reload({ only: ['posts'] });
+    } catch (e) {
+        window.toastr?.error('Failed to publish article.');
+    }
+};
 
 const deletePost = (id) => {
     if (confirm('Are you sure you want to delete this post?')) {
@@ -98,12 +144,42 @@ const runAutoBlogNow = async () => {
                         <span v-if="post.ai_generated" class="text-[10px] font-black uppercase tracking-widest text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2.5 py-0.5 rounded-full">
                             <i class="fas fa-robot mr-1"></i>AI Assisted
                         </span>
+                        <span
+                            v-if="post.auto_publish_at && !post.is_published && !post.auto_publish_cancelled"
+                            class="text-[10px] font-black uppercase tracking-widest text-amber-300 bg-amber-500/15 border border-amber-500/30 px-3 py-1 rounded-full flex items-center gap-1.5"
+                        >
+                            <i class="fas fa-hourglass-half"></i>
+                            Auto-publishes in {{ formatCountdown(remainingSeconds(post)) }}
+                        </span>
+                        <span
+                            v-else-if="post.auto_publish_cancelled && !post.is_published"
+                            class="text-[10px] font-bold uppercase tracking-widest text-white/40 bg-white/5 border border-white/10 px-2.5 py-0.5 rounded-full"
+                        >
+                            Countdown stopped (Manual Draft)
+                        </span>
                         <span class="text-[10px] font-bold text-white/20 uppercase tracking-widest">
                             {{ post.published_at ? new Date(post.published_at).toLocaleDateString() : 'Unpublished' }}
                         </span>
                     </div>
                     <h3 class="text-2xl font-bold mb-2">{{ post.title }}</h3>
                     <p class="text-white/40 text-sm line-clamp-1 italic">{{ post.excerpt }}</p>
+
+                    <div v-if="post.auto_publish_at && !post.is_published && !post.auto_publish_cancelled" class="mt-3 flex flex-wrap gap-2">
+                        <button
+                            type="button"
+                            @click="stopCountdown(post)"
+                            class="px-3.5 py-1.5 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 rounded-xl text-[11px] font-bold transition"
+                        >
+                            <i class="fas fa-hand-paper mr-1"></i>Stop Auto-Publish
+                        </button>
+                        <button
+                            type="button"
+                            @click="publishNow(post)"
+                            class="px-3.5 py-1.5 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 rounded-xl text-[11px] font-bold transition"
+                        >
+                            <i class="fas fa-check mr-1"></i>Publish Now
+                        </button>
+                    </div>
                 </div>
 
                 <div class="flex gap-2 shrink-0">

@@ -46,6 +46,12 @@ class BlogRepository {
     return BlogPostModel.fromJson(data['post'] as Map<String, dynamic>);
   }
 
+  Future<BlogPostModel> cancelAutoPublish(int id) async {
+    final response = await _apiClient.post('${ApiEndpoints.blogPosts}/$id/cancel-countdown');
+    final data = response.data as Map<String, dynamic>;
+    return BlogPostModel.fromJson(data['post'] as Map<String, dynamic>);
+  }
+
   Future<BlogPostModel> savePost(Map<String, dynamic> payload, {int? id}) async {
     if (id != null) {
       final response = await _apiClient.put('${ApiEndpoints.blogPosts}/$id', data: payload);

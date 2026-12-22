@@ -44,6 +44,9 @@ class BlogPostModel {
   final String? featuredImage;
   final bool isPublished;
   final String? publishedAt;
+  final DateTime? autoPublishAt;
+  final bool autoPublishCancelled;
+  final bool aiGenerated;
   final String? createdAt;
   final BlogCategoryModel? category;
 
@@ -57,9 +60,20 @@ class BlogPostModel {
     this.featuredImage,
     this.isPublished = false,
     this.publishedAt,
+    this.autoPublishAt,
+    this.autoPublishCancelled = false,
+    this.aiGenerated = false,
     this.createdAt,
     this.category,
   });
+
+  bool get hasActiveCountdown => !isPublished && !autoPublishCancelled && autoPublishAt != null;
+
+  Duration get remainingCountdown {
+    if (!hasActiveCountdown) return Duration.zero;
+    final diff = autoPublishAt!.difference(DateTime.now().toUtc());
+    return diff.isNegative ? Duration.zero : diff;
+  }
 
   String? resolveImageUrl(String baseUrl) {
     if (featuredImage == null || featuredImage!.trim().isEmpty) return null;
@@ -91,6 +105,9 @@ class BlogPostModel {
       featuredImage: json['featured_image']?.toString(),
       isPublished: json['is_published'] == true || json['is_published'] == 1,
       publishedAt: json['published_at']?.toString(),
+      autoPublishAt: json['auto_publish_at'] != null ? DateTime.tryParse(json['auto_publish_at'].toString()) : null,
+      autoPublishCancelled: json['auto_publish_cancelled'] == true || json['auto_publish_cancelled'] == 1,
+      aiGenerated: json['ai_generated'] == true || json['ai_generated'] == 1,
       createdAt: json['created_at']?.toString(),
       category: json['category'] is Map<String, dynamic> ? BlogCategoryModel.fromJson(json['category']) : null,
     );
@@ -107,6 +124,9 @@ class BlogPostModel {
       'featured_image': featuredImage,
       'is_published': isPublished,
       'published_at': publishedAt,
+      'auto_publish_at': autoPublishAt?.toIso8601String(),
+      'auto_publish_cancelled': autoPublishCancelled,
+      'ai_generated': aiGenerated,
       'created_at': createdAt,
       'category': category?.toJson(),
     };

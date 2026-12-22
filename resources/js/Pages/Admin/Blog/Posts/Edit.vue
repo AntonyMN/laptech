@@ -1,6 +1,6 @@
 <script setup>
-import { Head, useForm, Link } from '@inertiajs/vue3';
-import { ref, computed } from 'vue';
+import { Head, useForm, Link, router } from '@inertiajs/vue3';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import QuillEditor from '@/Components/QuillEditor.vue';
 import AiBlogStudio from '@/Components/AiBlogStudio.vue';
@@ -13,6 +13,42 @@ const props = defineProps({
     aiDefaults: { type: Object, default: () => ({}) },
     calendarContext: { type: Object, default: () => ({}) },
 });
+
+const nowMs = ref(Date.now());
+let timer = null;
+onMounted(() => { timer = setInterval(() => { nowMs.value = Date.now(); }, 1000); });
+onUnmounted(() => clearInterval(timer));
+
+const hasPendingCountdown = computed(() =>
+    Boolean(props.post?.auto_publish_at && !props.post?.is_published && !props.post?.auto_publish_cancelled)
+);
+const countdownFormatted = computed(() => {
+    if (!hasPendingCountdown.value) return '';
+    const diff = Math.max(0, Math.floor((new Date(props.post.auto_publish_at).getTime() - nowMs.value) / 1000));
+    const m = Math.floor(diff / 60);
+    const s = diff % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+});
+
+const stopCountdown = async () => {
+    try {
+        await window.axios.post(route('admin.blog-posts.cancel-countdown', props.post.id));
+        window.toastr?.success('Auto-publish countdown stopped. Saved as draft.');
+        router.reload({ only: ['post'] });
+    } catch (e) {
+        window.toastr?.error('Could not stop countdown.');
+    }
+};
+
+const publishNow = async () => {
+    try {
+        await window.axios.post(route('admin.blog-posts.publish-now', props.post.id));
+        window.toastr?.success('Article published!');
+        router.reload({ only: ['post'] });
+    } catch (e) {
+        window.toastr?.error('Could not publish article.');
+    }
+};
 
 const form = useForm({
     blog_category_id: props.post.blog_category_id,
@@ -83,6 +119,24 @@ const submit = () => {
         </div>
 
         <div class="space-y-8">
+            <div v-if="hasPendingCountdown" class="bg-amber-500/10 border border-amber-500/30 rounded-3xl px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+                <div class="flex items-center gap-3 text-amber-300 text-sm">
+                    <i class="fas fa-hourglass-half text-lg"></i>
+                    <div>
+                        <div class="font-bold">Soft HITL Countdown Active — Auto-publishes in {{ countdownFormatted }}</div>
+                        <div class="text-xs text-amber-200/70">Review the AI draft below. Stop the countdown to keep editing privately, or publish now.</div>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button type="button" @click="stopCountdown" class="px-4 py-2 bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 rounded-xl text-xs font-bold transition">
+                        Stop Countdown
+                    </button>
+                    <button type="button" @click="publishNow" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition">
+                        Publish Now
+                    </button>
+                </div>
+            </div>
+
             <AiBlogStudio
                 :ai-tier="aiTier"
                 :initial-title="form.title"

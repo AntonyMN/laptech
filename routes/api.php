@@ -86,6 +86,7 @@ $apiRoutes = function () {
         Route::post('/blog-posts/{id}', [BlogController::class, 'update']);
         Route::put('/blog-posts/{id}', [BlogController::class, 'update']);
         Route::patch('/blog-posts/{id}/publish', [BlogController::class, 'togglePublish']);
+        Route::post('/blog-posts/{id}/cancel-countdown', [BlogController::class, 'cancelAutoPublish']);
         Route::delete('/blog-posts/{id}', [BlogController::class, 'destroy']);
 
         // Executive Analytics & Reports

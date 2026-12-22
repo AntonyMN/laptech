@@ -7,6 +7,7 @@ import '../../core/models/order_model.dart';
 class DashboardData {
   final DashboardStats stats;
   final List<DashboardAlert> alerts;
+  final List<PendingBlogDraft> pendingBlogDrafts;
   final List<QuickLink> quickLinks;
   final List<OrderModel> recentOrders;
   final bool isOffline;
@@ -15,6 +16,7 @@ class DashboardData {
   DashboardData({
     required this.stats,
     required this.alerts,
+    this.pendingBlogDrafts = const [],
     required this.quickLinks,
     required this.recentOrders,
     this.isOffline = false,
@@ -37,6 +39,10 @@ class DashboardRepository {
           .map((a) => DashboardAlert.fromJson(a))
           .toList();
 
+      final pendingBlogDrafts = ((data['pending_blog_drafts'] as List?) ?? [])
+          .map((d) => PendingBlogDraft.fromJson(Map<String, dynamic>.from(d)))
+          .toList();
+
       final quickLinks = ((data['quick_links'] as List?) ?? [])
           .map((q) => QuickLink.fromJson(q))
           .toList();
@@ -56,6 +62,7 @@ class DashboardRepository {
       return DashboardData(
         stats: stats,
         alerts: alerts,
+        pendingBlogDrafts: pendingBlogDrafts,
         quickLinks: quickLinks,
         recentOrders: recentOrders,
         isOffline: false,

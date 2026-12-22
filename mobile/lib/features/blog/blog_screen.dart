@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,11 +19,31 @@ class BlogScreen extends ConsumerStatefulWidget {
 
 class _BlogScreenState extends ConsumerState<BlogScreen> {
   final _searchController = TextEditingController();
+  Timer? _tickTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _tickTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      final posts = ref.read(blogControllerProvider).posts;
+      if (posts.any((p) => p.hasActiveCountdown)) {
+        setState(() {});
+      }
+    });
+  }
 
   @override
   void dispose() {
+    _tickTimer?.cancel();
     _searchController.dispose();
     super.dispose();
+  }
+
+  String _formatDuration(Duration d) {
+    final mins = d.inMinutes.toString().padLeft(2, '0');
+    final secs = (d.inSeconds % 60).toString().padLeft(2, '0');
+    return '$mins:$secs';
   }
 
   void _openCreateDialog() {
@@ -316,12 +337,55 @@ class _BlogScreenState extends ConsumerState<BlogScreen> {
 
                 const SizedBox(height: 10),
 
-                // Published at / Created at
-                if (post.publishedAt != null || post.createdAt != null)
+                // Published at / HITL Countdown Controls
+                if (post.hasActiveCountdown) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: AppColors.warning.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AppColors.warning.withValues(alpha: 0.6)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.hourglass_top_rounded, color: AppColors.warning, size: 16),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'Auto-publishing in ${_formatDuration(post.remainingCountdown)}',
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11),
+                          ),
+                        ),
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          onPressed: () async {
+                            final ok = await ref.read(blogControllerProvider.notifier).cancelAutoPublish(post.id);
+                            if (mounted && ok) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('Auto-publish countdown stopped. Kept as draft.')),
+                              );
+                            }
+                          },
+                          child: const Text('STOP', style: TextStyle(color: AppColors.danger, fontWeight: FontWeight.w800, fontSize: 11)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ] else if (post.autoPublishCancelled && !post.isPublished) ...[
+                  const Text(
+                    'Countdown stopped — stays Draft until manually published',
+                    style: TextStyle(color: AppColors.darkMuted, fontSize: 11),
+                  ),
+                ] else if (post.publishedAt != null || post.createdAt != null) ...[
                   Text(
                     'Published: ${CurrencyFormatter.formatDate(post.publishedAt ?? post.createdAt!)}',
                     style: const TextStyle(color: AppColors.darkMuted, fontSize: 11),
                   ),
+                ],
 
                 const Divider(color: AppColors.darkBorder, height: 20),
 

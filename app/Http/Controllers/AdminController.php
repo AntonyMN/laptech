@@ -775,6 +775,32 @@ class AdminController extends Controller
             : back()->with('success', $output ?: 'Daily AI blog post generated.');
     }
 
+    public function cancelBlogAutoPublish(Request $request, \App\Models\BlogPost $post)
+    {
+        $post->update([
+            'auto_publish_at' => null,
+            'auto_publish_cancelled' => true,
+        ]);
+
+        return $request->expectsJson()
+            ? response()->json(['success' => true, 'post' => $post->fresh('category')])
+            : back()->with('success', 'Auto-publish countdown stopped. Article kept as draft.');
+    }
+
+    public function publishBlogPostNow(Request $request, \App\Models\BlogPost $post)
+    {
+        $post->update([
+            'is_published' => true,
+            'published_at' => $post->published_at ?: now(),
+            'auto_publish_at' => null,
+            'auto_publish_cancelled' => false,
+        ]);
+
+        return $request->expectsJson()
+            ? response()->json(['success' => true, 'post' => $post->fresh('category')])
+            : back()->with('success', 'Article published immediately.');
+    }
+
     public function deleteBlogPost(\App\Models\BlogPost $post)
     {
         $post->delete();
@@ -1038,6 +1064,7 @@ class AdminController extends Controller
                 'blog_auto_enabled' => filter_var(Setting::get('blog_auto_enabled', false), FILTER_VALIDATE_BOOLEAN),
                 'blog_auto_time' => Setting::get('blog_auto_time', '08:00'),
                 'blog_auto_publish' => filter_var(Setting::get('blog_auto_publish', false), FILTER_VALIDATE_BOOLEAN),
+                'blog_auto_hitl_minutes' => (int) Setting::get('blog_auto_hitl_minutes', 60),
                 'blog_auto_category_id' => Setting::get('blog_auto_category_id', ''),
                 'blog_auto_length' => Setting::get('blog_auto_length', 'medium'),
                 'blog_auto_tone' => Setting::get('blog_auto_tone', 'professional'),
@@ -1071,6 +1098,7 @@ class AdminController extends Controller
             'blog_auto_enabled' => 'nullable|boolean',
             'blog_auto_time' => 'nullable|date_format:H:i',
             'blog_auto_publish' => 'nullable|boolean',
+            'blog_auto_hitl_minutes' => 'nullable|integer|min:0|max:1440',
             'blog_auto_category_id' => 'nullable|integer|exists:blog_categories,id',
             'blog_auto_length' => 'nullable|string|in:short,medium,long',
             'blog_auto_tone' => 'nullable|string|in:professional,conversational,technical,buyers_guide,editorial',
@@ -1132,6 +1160,10 @@ class AdminController extends Controller
 
         if ($request->has('blog_auto_publish')) {
             Setting::set('blog_auto_publish', $request->boolean('blog_auto_publish') ? '1' : '0', 'boolean');
+        }
+
+        if (array_key_exists('blog_auto_hitl_minutes', $validated) && $validated['blog_auto_hitl_minutes'] !== null) {
+            Setting::set('blog_auto_hitl_minutes', (string) ((int) $validated['blog_auto_hitl_minutes']));
         }
 
         if (array_key_exists('blog_auto_category_id', $validated)) {

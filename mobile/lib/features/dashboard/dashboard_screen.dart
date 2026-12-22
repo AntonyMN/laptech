@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/services/admin_notification_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../auth/auth_controller.dart';
+import '../blog/blog_screen.dart';
 import '../navigation/main_navigation_screen.dart';
 import '../products/product_edit_screen.dart';
 import '../services/service_edit_screen.dart';
@@ -16,10 +19,63 @@ class DashboardScreen extends ConsumerStatefulWidget {
 }
 
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
+  Timer? _tickTimer;
+  StreamSubscription<Map<String, dynamic>>? _alertSub;
+
   @override
   void initState() {
     super.initState();
-    Future.microtask(() => ref.read(dashboardControllerProvider.notifier).fetchDashboard());
+    Future.microtask(() async {
+      await AdminNotificationService.instance.requestPermission();
+      AdminNotificationService.instance.startListening();
+      if (mounted) {
+        ref.read(dashboardControllerProvider.notifier).fetchDashboard();
+      }
+    });
+
+    _tickTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && (ref.read(dashboardControllerProvider).data?.pendingBlogDrafts.isNotEmpty ?? false)) {
+        setState(() {});
+      }
+    });
+
+    _alertSub = AdminNotificationService.instance.events.listen((evt) {
+      if (!mounted) return;
+      ref.read(dashboardControllerProvider.notifier).fetchDashboard();
+      if (evt['type'] == 'blog.draft_ready') {
+        final title = evt['title']?.toString() ?? 'AI Blog Draft';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: AppColors.warning,
+            behavior: SnackBarBehavior.floating,
+            content: Text(
+              'New AI draft "$title" auto-publishes in 60 min unless stopped.',
+              style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
+            ),
+            action: SnackBarAction(
+              label: 'REVIEW',
+              textColor: Colors.black,
+              onPressed: () {
+                Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BlogScreen()));
+              },
+            ),
+          ),
+        );
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _tickTimer?.cancel();
+    _alertSub?.cancel();
+    super.dispose();
+  }
+
+  String _formatDuration(Duration d) {
+    final mins = d.inMinutes.toString().padLeft(2, '0');
+    final secs = (d.inSeconds % 60).toString().padLeft(2, '0');
+    return '$mins:$secs';
   }
 
   void _navigateToTab(int tabIndex) {
@@ -76,6 +132,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'AI Blog & HITL Drafts',
+            icon: const Icon(Icons.article_outlined, color: AppColors.primary),
+            onPressed: () {
+              Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BlogScreen()));
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.refresh, color: Colors.white70),
             onPressed: () => ref.read(dashboardControllerProvider.notifier).fetchDashboard(),
@@ -151,6 +214,124 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 ],
               ),
             ),
+          ],
+
+          // Soft HITL Blog Auto-Publish Countdown Cards
+          if (data.pendingBlogDrafts.isNotEmpty) ...[
+            ...data.pendingBlogDrafts.map((draft) {
+              final remaining = draft.remainingDuration;
+              return Container(
+                margin: const EdgeInsets.only(bottom: 16),
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: AppColors.warning.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.warning, width: 1.3),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.hourglass_top_rounded, color: AppColors.warning, size: 18),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text(
+                            'AI BLOG DRAFT COUNTDOWN',
+                            style: TextStyle(
+                              color: AppColors.warning,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1.1,
+                            ),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: Colors.black54,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: AppColors.warning.withValues(alpha: 0.6)),
+                          ),
+                          child: Text(
+                            _formatDuration(remaining),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      draft.title,
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Will auto-publish automatically when the countdown finishes unless stopped.',
+                      style: TextStyle(color: AppColors.darkMuted, fontSize: 12),
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.danger,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          ),
+                          icon: const Icon(Icons.pan_tool_outlined, size: 15),
+                          label: const Text('STOP COUNTDOWN', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                          onPressed: () async {
+                            final ok = await ref.read(dashboardControllerProvider.notifier).stopBlogCountdown(draft.id);
+                            if (mounted && ok) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('Countdown stopped. Draft saved for manual review.')),
+                              );
+                            }
+                          },
+                        ),
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.white,
+                            side: const BorderSide(color: AppColors.darkBorder),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          ),
+                          icon: const Icon(Icons.article_outlined, size: 15),
+                          label: const Text('REVIEW', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                          onPressed: () {
+                            Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BlogScreen()));
+                          },
+                        ),
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.success,
+                            side: const BorderSide(color: AppColors.success),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          ),
+                          icon: const Icon(Icons.check_circle_outline, size: 15),
+                          label: const Text('PUBLISH NOW', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                          onPressed: () async {
+                            final ok = await ref.read(dashboardControllerProvider.notifier).publishBlogNow(draft.id);
+                            if (mounted && ok) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('Article published live!')),
+                              );
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            }),
           ],
 
           // Total Revenue Hero Card
@@ -345,6 +526,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                             _navigateToTab(1);
                           } else if (alert.actionTab == 'orders') {
                             _navigateToTab(2);
+                          } else if (alert.actionTab == 'blog') {
+                            Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BlogScreen()));
                           }
                         },
                         child: const Text('VIEW', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),

@@ -98,6 +98,41 @@ class DashboardAlert {
   }
 }
 
+class PendingBlogDraft {
+  final int id;
+  final String title;
+  final String slug;
+  final String? excerpt;
+  final String categoryName;
+  final DateTime? autoPublishAt;
+
+  PendingBlogDraft({
+    required this.id,
+    required this.title,
+    required this.slug,
+    this.excerpt,
+    this.categoryName = 'General',
+    this.autoPublishAt,
+  });
+
+  Duration get remainingDuration {
+    if (autoPublishAt == null) return Duration.zero;
+    final diff = autoPublishAt!.difference(DateTime.now().toUtc());
+    return diff.isNegative ? Duration.zero : diff;
+  }
+
+  factory PendingBlogDraft.fromJson(Map<String, dynamic> json) {
+    return PendingBlogDraft(
+      id: json['id'] is int ? json['id'] : int.tryParse(json['id']?.toString() ?? '0') ?? 0,
+      title: json['title']?.toString() ?? '',
+      slug: json['slug']?.toString() ?? '',
+      excerpt: json['excerpt']?.toString(),
+      categoryName: json['category_name']?.toString() ?? 'General',
+      autoPublishAt: json['auto_publish_at'] != null ? DateTime.tryParse(json['auto_publish_at'].toString()) : null,
+    );
+  }
+}
+
 class QuickLink {
   final String id;
   final String title;

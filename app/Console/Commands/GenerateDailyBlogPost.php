@@ -122,6 +122,10 @@ class GenerateDailyBlogPost extends Command
         );
 
         $autoPublish = filter_var(Setting::get('blog_auto_publish', false), FILTER_VALIDATE_BOOLEAN);
+        $hitlMinutes = (int) Setting::get('blog_auto_hitl_minutes', 60);
+        $autoPublishAt = (! $autoPublish && $hitlMinutes > 0)
+            ? now()->addMinutes($hitlMinutes)
+            : null;
 
         $post = BlogPost::create([
             'blog_category_id' => $categoryId,
@@ -132,6 +136,8 @@ class GenerateDailyBlogPost extends Command
             'featured_image' => $featuredImage,
             'is_published' => $autoPublish,
             'published_at' => $autoPublish ? now() : null,
+            'auto_publish_at' => $autoPublishAt,
+            'auto_publish_cancelled' => false,
             'ai_generated' => true,
             'source_url' => $generated['source_url'] ?? null,
             'generation_meta' => [
@@ -142,10 +148,19 @@ class GenerateDailyBlogPost extends Command
                 'location' => $location,
                 'expertise' => $expertise,
                 'automated' => true,
+                'hitl_minutes' => $autoPublish ? 0 : $hitlMinutes,
                 'image_query' => $generated['image_query'] ?? null,
                 'observances' => $generated['observances'] ?? [],
             ],
         ]);
+
+        if (! $autoPublish && $autoPublishAt) {
+            try {
+                event(new \App\Events\BlogDraftReadyForReview($post, $hitlMinutes, $generated['observances'] ?? []));
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Failed broadcasting BlogDraftReadyForReview: ' . $e->getMessage());
+            }
+        }
 
         Setting::set('blog_auto_last_run', [
             'date' => $nairobiNow->toDateString(),
@@ -154,9 +169,14 @@ class GenerateDailyBlogPost extends Command
             'post_title' => $post->title,
             'tier' => $tier,
             'published' => $autoPublish,
+            'auto_publish_at' => $autoPublishAt?->toIso8601String(),
         ], 'json');
 
-        $this->info("Created daily AI blog post #{$post->id}: {$post->title} (tier: {$tier}, published: " . ($autoPublish ? 'yes' : 'draft') . ')');
+        $statusNote = $autoPublish
+            ? 'published'
+            : ($autoPublishAt ? "draft with {$hitlMinutes}m HITL countdown" : 'draft');
+
+        $this->info("Created daily AI blog post #{$post->id}: {$post->title} (tier: {$tier}, status: {$statusNote})");
 
         return self::SUCCESS;
     }

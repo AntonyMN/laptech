@@ -118,6 +118,18 @@ class BlogController extends StateNotifier<BlogState> {
     }
   }
 
+  Future<bool> cancelAutoPublish(int id) async {
+    try {
+      final updated = await _repository.cancelAutoPublish(id);
+      final updatedList = state.posts.map((p) => p.id == id ? updated : p).toList();
+      state = state.copyWith(posts: updatedList);
+      return true;
+    } catch (e) {
+      state = state.copyWith(errorMessage: 'Failed to stop countdown: $e');
+      return false;
+    }
+  }
+
   Future<bool> deletePost(int id) async {
     try {
       await _repository.deletePost(id);

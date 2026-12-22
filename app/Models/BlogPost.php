@@ -17,6 +17,8 @@ class BlogPost extends Model
         'featured_image',
         'is_published',
         'published_at',
+        'auto_publish_at',
+        'auto_publish_cancelled',
         'ai_generated',
         'source_url',
         'generation_meta',
@@ -24,10 +26,19 @@ class BlogPost extends Model
 
     protected $casts = [
         'is_published' => 'boolean',
+        'auto_publish_cancelled' => 'boolean',
         'ai_generated' => 'boolean',
         'published_at' => 'datetime',
+        'auto_publish_at' => 'datetime',
         'generation_meta' => 'array',
     ];
+
+    public function scopePendingAutoPublish($query)
+    {
+        return $query->where('is_published', false)
+            ->where('auto_publish_cancelled', false)
+            ->whereNotNull('auto_publish_at');
+    }
 
     public function category()
     {
