@@ -634,4 +634,32 @@ XML;
         $this->assertNull($duePost->auto_publish_at);
         \Illuminate\Support\Facades\Event::assertDispatched(\App\Events\BlogPostAutoPublished::class);
     }
+
+    public function test_free_image_service_broadens_specific_queries_on_unsplash(): void
+    {
+        Setting::set('unsplash_access_key', 'demo-unsplash-key');
+
+        Http::fake(function ($request) {
+            if (str_contains($request->url(), 'api.unsplash.com/search/photos')) {
+                parse_str(parse_url($request->url(), PHP_URL_QUERY) ?? '', $qs);
+                if (($qs['query'] ?? '') === 'modern smart office') {
+                    return Http::response([
+                        'results' => [[
+                            'id' => 'u123',
+                            'urls' => ['small' => 'https://img.example/s.jpg', 'regular' => 'https://img.example/r.jpg'],
+                            'alt_description' => 'Smart office',
+                            'user' => ['name' => 'Test Author'],
+                        ]],
+                    ], 200);
+                }
+                return Http::response(['results' => []], 200);
+            }
+
+            return Http::response([], 404);
+        });
+
+        $results = app(\App\Services\FreeImageService::class)->search('modern smart office automation tech nairobi desk', 3);
+        $this->assertCount(1, $results);
+        $this->assertSame('unsplash', $results[0]['source']);
+    }
 }

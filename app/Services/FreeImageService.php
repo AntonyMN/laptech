@@ -18,19 +18,37 @@ class FreeImageService
     {
         $cleanQuery = trim(preg_replace('/\s+/', ' ', strip_tags($query)) ?? '');
         if ($cleanQuery === '') {
-            $cleanQuery = 'modern laptop technology workspace';
+            $cleanQuery = 'modern laptop workspace';
         }
 
         $unsplashKey = trim((string) (Setting::get('unsplash_access_key') ?: config('services.unsplash.access_key', '')));
 
+        $queriesToTry = [$cleanQuery];
+        $words = preg_split('/\s+/', $cleanQuery) ?: [];
+        if (count($words) > 3) {
+            $queriesToTry[] = implode(' ', array_slice($words, 0, 3));
+        }
+        if (count($words) > 2) {
+            $queriesToTry[] = implode(' ', array_slice($words, 0, 2));
+        }
+
         if ($unsplashKey !== '') {
-            $results = $this->searchUnsplash($cleanQuery, $unsplashKey, $limit);
+            foreach (array_values(array_unique($queriesToTry)) as $candidateQuery) {
+                $results = $this->searchUnsplash($candidateQuery, $unsplashKey, $limit);
+                if (! empty($results)) {
+                    return $results;
+                }
+            }
+        }
+
+        foreach (array_values(array_unique($queriesToTry)) as $candidateQuery) {
+            $results = $this->searchWikimedia($candidateQuery, $limit);
             if (! empty($results)) {
                 return $results;
             }
         }
 
-        return $this->searchWikimedia($cleanQuery, $limit);
+        return [];
     }
 
     /**
@@ -47,7 +65,6 @@ class FreeImageService
                 ->get('https://api.unsplash.com/search/photos', [
                     'query' => $query,
                     'per_page' => max(1, min($limit, 12)),
-                    'orientation' => 'squarish',
                 ]);
 
             if (! $resp->successful()) {
