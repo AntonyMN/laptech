@@ -42,12 +42,12 @@ const categories = computed(() => page.props.navCategories || []);
     </section>
 
     <!-- Main footer -->
-    <footer class="relative bg-charcoal text-white/70 pt-16 pb-8 px-6">
-        <div class="absolute top-0 inset-x-0 h-px bg-brand-gradient opacity-80"></div>
+    <footer class="relative bg-[#0b0c11] text-white/75 pt-16 pb-8 px-6 border-t border-white/10">
+        <div class="absolute top-0 inset-x-0 h-px bg-brand-gradient opacity-90"></div>
         <div class="max-w-7xl mx-auto grid md:grid-cols-2 lg:grid-cols-5 gap-10 mb-12">
             <div class="lg:col-span-2">
                 <Link :href="route('welcome')" class="inline-block mb-5">
-                    <img :src="$page.props.settings?.logo_url || '/images/logo.png'" alt="Laptech" class="h-12 w-auto p-2 rounded-lg bg-white">
+                    <img :src="$page.props.settings?.logo_url || '/images/logo.png'" alt="Laptech" class="h-12 w-auto logo-dark-mode">
                 </Link>
                 <p class="text-sm leading-relaxed text-white/50 max-w-sm mb-6">
                     Your trusted store for laptops, desktops, accessories and expert IT services in Nairobi. Quality hardware, honest prices, reliable support.

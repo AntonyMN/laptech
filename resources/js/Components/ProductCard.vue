@@ -17,11 +17,11 @@ const placeholder = 'https://images.unsplash.com/photo-1593642702821-c8da6771f0c
 const getStatusClasses = (status) => {
     switch (status) {
         case 'Brand new':
-            return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+            return 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/30';
         case 'Ex-UK':
-            return 'bg-purple-50 text-purple-700 border-purple-200';
+            return 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-500/20 dark:text-purple-300 dark:border-purple-500/30';
         case 'Certified Refurbished':
-            return 'bg-blue-50 text-blue-700 border-blue-200';
+            return 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-500/20 dark:text-sky-300 dark:border-sky-500/30';
         default:
             return 'bg-surface-muted text-muted border-line';
     }
@@ -33,7 +33,7 @@ const addToCompare = () => router.post(route('compare.add', props.product.id), {
 </script>
 
 <template>
-    <div class="group relative gradient-ring flex flex-col bg-surface border border-line rounded-2xl overflow-hidden hover:shadow-xl hover:shadow-black/5 hover:border-red/40 transition duration-300">
+    <div class="group relative gradient-ring flex flex-col bg-surface border border-line rounded-2xl overflow-hidden hover:-translate-y-1 hover:shadow-xl hover:shadow-black/10 hover:border-red/40 transition duration-300">
         <!-- Image -->
         <Link :href="route('products.show', product.slug)" class="block relative aspect-square overflow-hidden bg-surface-muted">
             <img
@@ -45,13 +45,13 @@ const addToCompare = () => router.post(route('compare.add', props.product.id), {
             <span
                 v-if="product.status"
                 :class="getStatusClasses(product.status)"
-                class="absolute top-3 left-3 px-2.5 py-1 border rounded-full text-[10px] font-bold uppercase tracking-wide"
+                class="absolute top-3 left-3 px-2.5 py-1 border rounded-full text-[10px] font-bold uppercase tracking-wide backdrop-blur-xs shadow-xs"
             >
                 {{ product.status }}
             </span>
 
-            <!-- Quick actions -->
-            <div class="absolute top-3 right-3 flex flex-col gap-2 opacity-0 group-hover:opacity-100 transition duration-300">
+            <!-- Quick actions (always accessible on touch, fade-in on desktop hover) -->
+            <div class="absolute top-3 right-3 flex flex-col gap-2 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition duration-300">
                 <button
                     v-if="page.props.auth?.user"
                     @click.prevent="toggleWishlist"

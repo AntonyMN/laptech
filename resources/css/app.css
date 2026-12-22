@@ -231,10 +231,225 @@
     height: auto;
   }
 
-  /* Dark admin surface override when reading articles in the dark Admin Console */
+  /* Dark admin surface override when reading articles in Dark Mode */
   .laptech-prose-dark {
+    --color-ink: var(--color-ink);
+    --color-surface-muted: var(--color-surface-muted);
+    --color-line: var(--color-line);
+  }
+  :root.dark .laptech-prose-dark {
     --color-ink: #eef0f5;
     --color-surface-muted: rgba(255, 255, 255, 0.05);
     --color-line: rgba(255, 255, 255, 0.1);
   }
+}
+
+/* ---- Admin Console Facelift: Unified Midnight Dark & Daylight Light Theme ---- */
+.logo-dark-mode {
+  filter: invert(1) hue-rotate(180deg);
+  mix-blend-mode: screen;
+}
+
+/* Refined Midnight Slate surfaces for Admin in Dark Mode */
+:root.dark .admin-shell,
+:root.dark body.admin-theme-scope [data-admin-modal],
+:root.dark body.admin-theme-scope .fixed.inset-0 > .bg-charcoal-light {
+  --color-charcoal: #0b0c11;
+  --color-charcoal-light: #16181f;
+  --color-charcoal-dark: #101218;
+}
+
+:root.dark .admin-shell .bg-charcoal-light {
+  background-color: #16181f;
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+}
+
+:root.dark .admin-shell .bg-charcoal-dark {
+  background-color: #101218;
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+:root.dark .admin-shell .bg-charcoal {
+  background-color: #0b0c11;
+}
+
+/* Crisp Daylight Light surfaces across all Admin pages & teleported modals */
+:root:not(.dark) .admin-shell {
+  --color-charcoal: #f7f7f8;
+  --color-charcoal-light: #ffffff;
+  --color-charcoal-dark: #ffffff;
+  background-color: var(--color-page);
+  color: var(--color-ink);
+}
+
+:root:not(.dark) .admin-shell .bg-charcoal,
+:root:not(.dark) body.admin-theme-scope .bg-charcoal {
+  background-color: #f3f4f6;
+}
+
+:root:not(.dark) .admin-shell .bg-charcoal-dark {
+  background-color: #ffffff;
+}
+
+:root:not(.dark) .admin-shell .bg-charcoal-light,
+:root:not(.dark) body.admin-theme-scope .bg-charcoal-light {
+  background-color: #ffffff;
+  box-shadow: 0 4px 20px rgba(15, 23, 42, 0.05);
+}
+
+:root:not(.dark) .admin-shell .bg-white\/5,
+:root:not(.dark) body.admin-theme-scope .bg-white\/5 {
+  background-color: #f3f4f6;
+}
+
+:root:not(.dark) .admin-shell .bg-white\/10,
+:root:not(.dark) body.admin-theme-scope .bg-white\/10 {
+  background-color: #e5e7eb;
+}
+
+:root:not(.dark) .admin-shell .bg-white\/15,
+:root:not(.dark) body.admin-theme-scope .bg-white\/15,
+:root:not(.dark) .admin-shell .bg-white\/20,
+:root:not(.dark) body.admin-theme-scope .bg-white\/20 {
+  background-color: #e2e8f0;
+}
+
+:root:not(.dark) .admin-shell .hover\:bg-white\/5:hover,
+:root:not(.dark) .admin-shell .hover\:bg-white\/\[0\.03\]:hover,
+:root:not(.dark) body.admin-theme-scope .hover\:bg-white\/5:hover {
+  background-color: #f1f5f9;
+}
+
+:root:not(.dark) .admin-shell .hover\:bg-white\/10:hover,
+:root:not(.dark) .admin-shell .hover\:bg-white\/20:hover,
+:root:not(.dark) body.admin-theme-scope .hover\:bg-white\/10:hover {
+  background-color: #e2e8f0;
+}
+
+:root:not(.dark) .admin-shell .border-white\/5,
+:root:not(.dark) .admin-shell .border-white\/10,
+:root:not(.dark) .admin-shell .border-white\/15,
+:root:not(.dark) .admin-shell .border-white\/20,
+:root:not(.dark) body.admin-theme-scope .border-white\/5,
+:root:not(.dark) body.admin-theme-scope .border-white\/10,
+:root:not(.dark) body.admin-theme-scope .border-white\/15,
+:root:not(.dark) body.admin-theme-scope .border-white\/20 {
+  border-color: #e5e7eb;
+}
+
+:root:not(.dark) .admin-shell .divide-white\/5 > :not(:last-child),
+:root:not(.dark) .admin-shell .divide-white\/10 > :not(:last-child),
+:root:not(.dark) body.admin-theme-scope .divide-white\/5 > :not(:last-child) {
+  border-color: #e5e7eb;
+}
+
+:root:not(.dark) .admin-shell .text-white:not(.bg-red):not(.bg-emerald-600):not(.bg-emerald-500):not(.bg-sky-600):not(.bg-amber-600):not(.bg-gradient-to-r),
+:root:not(.dark) body.admin-theme-scope .text-white:not(.bg-red):not(.bg-emerald-600):not(.bg-emerald-500):not(.bg-sky-600):not(.bg-amber-600):not(.bg-gradient-to-r) {
+  color: #111827;
+}
+
+/* Preserve crisp white labels inside solid brand/action buttons in light mode */
+:root:not(.dark) .admin-shell .bg-red,
+:root:not(.dark) .admin-shell .bg-red *,
+:root:not(.dark) .admin-shell .bg-emerald-600,
+:root:not(.dark) .admin-shell .bg-emerald-600 *,
+:root:not(.dark) .admin-shell .bg-gradient-to-r,
+:root:not(.dark) .admin-shell .bg-gradient-to-r *,
+:root:not(.dark) body.admin-theme-scope .bg-red,
+:root:not(.dark) body.admin-theme-scope .bg-red *,
+:root:not(.dark) body.admin-theme-scope .bg-emerald-600,
+:root:not(.dark) body.admin-theme-scope .bg-emerald-600 *,
+:root:not(.dark) body.admin-theme-scope .bg-gradient-to-r,
+:root:not(.dark) body.admin-theme-scope .bg-gradient-to-r * {
+  color: #ffffff;
+}
+
+:root:not(.dark) .admin-shell .hover\:bg-red:hover,
+:root:not(.dark) .admin-shell .hover\:bg-red:hover *,
+:root:not(.dark) .admin-shell .hover\:bg-red-500:hover,
+:root:not(.dark) .admin-shell .hover\:bg-red-500:hover * {
+  color: #ffffff;
+}
+
+:root:not(.dark) .admin-shell .text-white\/90,
+:root:not(.dark) .admin-shell .text-white\/80,
+:root:not(.dark) .admin-shell .text-white\/75,
+:root:not(.dark) .admin-shell .text-white\/70,
+:root:not(.dark) body.admin-theme-scope .text-white\/90,
+:root:not(.dark) body.admin-theme-scope .text-white\/80,
+:root:not(.dark) body.admin-theme-scope .text-white\/75,
+:root:not(.dark) body.admin-theme-scope .text-white\/70 {
+  color: #374151;
+}
+
+:root:not(.dark) .admin-shell .text-white\/60,
+:root:not(.dark) .admin-shell .text-white\/55,
+:root:not(.dark) .admin-shell .text-white\/50,
+:root:not(.dark) .admin-shell .text-white\/40,
+:root:not(.dark) body.admin-theme-scope .text-white\/60,
+:root:not(.dark) body.admin-theme-scope .text-white\/50,
+:root:not(.dark) body.admin-theme-scope .text-white\/40 {
+  color: #6b7280;
+}
+
+:root:not(.dark) .admin-shell .text-white\/35,
+:root:not(.dark) .admin-shell .text-white\/30,
+:root:not(.dark) .admin-shell .text-white\/25,
+:root:not(.dark) .admin-shell .text-white\/20,
+:root:not(.dark) .admin-shell .text-white\/15,
+:root:not(.dark) .admin-shell .text-white\/10,
+:root:not(.dark) body.admin-theme-scope .text-white\/35,
+:root:not(.dark) body.admin-theme-scope .text-white\/30,
+:root:not(.dark) body.admin-theme-scope .text-white\/20 {
+  color: #9ca3af;
+}
+
+:root:not(.dark) .admin-shell .placeholder-white\/30::placeholder,
+:root:not(.dark) body.admin-theme-scope .placeholder-white\/30::placeholder {
+  color: #9ca3af;
+}
+
+:root:not(.dark) .admin-shell input,
+:root:not(.dark) .admin-shell select,
+:root:not(.dark) .admin-shell textarea,
+:root:not(.dark) body.admin-theme-scope input,
+:root:not(.dark) body.admin-theme-scope select,
+:root:not(.dark) body.admin-theme-scope textarea {
+  color: #111827;
+}
+
+:root:not(.dark) .admin-shell option,
+:root:not(.dark) body.admin-theme-scope option {
+  background-color: #ffffff;
+  color: #111827;
+}
+
+/* Crisp daylight contrast for translucent status badges inside Admin Light Mode */
+:root:not(.dark) .admin-shell .text-amber-300,
+:root:not(.dark) .admin-shell .text-amber-400,
+:root:not(.dark) body.admin-theme-scope .text-amber-300,
+:root:not(.dark) body.admin-theme-scope .text-amber-400 {
+  color: #b45309;
+}
+
+:root:not(.dark) .admin-shell .text-sky-300,
+:root:not(.dark) .admin-shell .text-sky-400,
+:root:not(.dark) body.admin-theme-scope .text-sky-300,
+:root:not(.dark) body.admin-theme-scope .text-sky-400 {
+  color: #0369a1;
+}
+
+:root:not(.dark) .admin-shell .text-emerald-300,
+:root:not(.dark) .admin-shell .text-emerald-400,
+:root:not(.dark) body.admin-theme-scope .text-emerald-300,
+:root:not(.dark) body.admin-theme-scope .text-emerald-400 {
+  color: #047857;
+}
+
+:root:not(.dark) .admin-shell .text-red-light,
+:root:not(.dark) .admin-shell .text-red-400,
+:root:not(.dark) body.admin-theme-scope .text-red-light,
+:root:not(.dark) body.admin-theme-scope .text-red-400 {
+  color: #c8441d;
 }

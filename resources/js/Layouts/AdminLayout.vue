@@ -1,6 +1,7 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { Head, Link, usePage } from '@inertiajs/vue3';
+import { useTheme } from '@/composables/useTheme';
 
 defineProps({
     title: String,
@@ -8,6 +9,16 @@ defineProps({
 
 const page = usePage();
 const sidebarOpen = ref(false);
+const { isDark, initTheme, toggleTheme } = useTheme();
+
+onMounted(() => {
+    initTheme();
+    document.body.classList.add('admin-theme-scope');
+});
+
+onBeforeUnmount(() => {
+    document.body.classList.remove('admin-theme-scope');
+});
 
 const can = (permission) => !!page.props.auth?.can?.[permission];
 const user = computed(() => page.props.auth?.user);
@@ -17,52 +28,68 @@ const initial = computed(() => (user.value?.name || 'A').charAt(0).toUpperCase()
 const isCurrent = (patterns) => patterns.some((pattern) => route().current(pattern));
 
 const navItemClass = (active) => active
-    ? 'bg-red text-white shadow-md shadow-red/20'
-    : 'text-white/55 hover:text-white hover:bg-white/5';
+    ? 'bg-brand-gradient text-white shadow-md shadow-red/20'
+    : 'text-muted hover:text-ink hover:bg-surface-muted';
 </script>
 
 <template>
     <Head :title="(title || 'Admin') + ' - Admin Laptech'" />
 
-    <div class="min-h-screen bg-charcoal text-white font-sans flex flex-col lg:flex-row">
+    <div class="admin-shell min-h-screen bg-page text-ink font-sans flex flex-col lg:flex-row">
         <!-- Mobile top bar -->
-        <div class="lg:hidden sticky top-0 z-40 bg-charcoal-dark/95 backdrop-blur border-b border-white/5 px-4 py-3 flex items-center justify-between">
+        <div class="lg:hidden sticky top-0 z-40 glass-nav border-b border-line px-4 py-3 flex items-center justify-between gap-2">
             <Link :href="route('admin.dashboard')" class="flex items-center gap-2.5">
-                <img :src="$page.props.settings?.logo_url || '/images/logo.png'" alt="Laptech" class="h-8 w-auto p-1 rounded-lg bg-white" />
+                <img
+                    :src="$page.props.settings?.logo_url || '/images/logo.png'"
+                    alt="Laptech"
+                    class="h-8 w-auto"
+                    :class="isDark ? 'logo-dark-mode' : ''"
+                />
                 <span class="text-xs font-black text-red uppercase tracking-widest">Admin</span>
             </Link>
-            <button
-                type="button"
-                @click="sidebarOpen = !sidebarOpen"
-                class="w-9 h-9 rounded-xl bg-white/5 hover:bg-white/10 flex items-center justify-center text-white"
-                aria-label="Toggle sidebar"
-            >
-                <i class="fas" :class="sidebarOpen ? 'fa-times' : 'fa-bars'"></i>
-            </button>
+            <div class="flex items-center gap-2">
+                <button
+                    type="button"
+                    @click="toggleTheme"
+                    :aria-label="isDark ? 'Switch to light mode' : 'Switch to dark mode'"
+                    class="w-9 h-9 rounded-xl bg-surface-muted border border-line flex items-center justify-center text-ink hover:text-red transition"
+                >
+                    <i class="fas" :class="isDark ? 'fa-sun' : 'fa-moon'"></i>
+                </button>
+                <button
+                    type="button"
+                    @click="sidebarOpen = !sidebarOpen"
+                    class="w-9 h-9 rounded-xl bg-surface-muted border border-line flex items-center justify-center text-ink"
+                    aria-label="Toggle sidebar"
+                >
+                    <i class="fas" :class="sidebarOpen ? 'fa-times' : 'fa-bars'"></i>
+                </button>
+            </div>
         </div>
 
         <!-- Mobile backdrop -->
         <div
             v-if="sidebarOpen"
             @click="sidebarOpen = false"
-            class="fixed inset-0 z-40 bg-black/70 lg:hidden"
+            class="fixed inset-0 z-40 bg-black/60 backdrop-blur-xs lg:hidden"
         ></div>
 
         <!-- Static Sticky Sidebar (no internal scroll required on desktop) -->
         <aside
             :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'"
-            class="fixed inset-y-0 left-0 z-50 w-60 bg-charcoal-dark border-r border-white/5 px-4 py-5 flex flex-col justify-between transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen shrink-0"
+            class="fixed inset-y-0 left-0 z-50 w-60 bg-surface border-r border-line px-4 py-5 flex flex-col justify-between transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen shrink-0 shadow-sm lg:shadow-none"
         >
             <div class="space-y-4">
                 <Link :href="route('welcome')" class="flex items-center gap-3 px-2 py-1 group">
                     <img
                         :src="$page.props.settings?.logo_url || '/images/logo.png'"
                         alt="Laptech Logo"
-                        class="h-9 w-auto p-1.5 rounded-lg bg-white transition group-hover:scale-105 duration-300 shrink-0"
+                        class="h-9 w-auto transition group-hover:scale-105 duration-300 shrink-0"
+                        :class="isDark ? 'logo-dark-mode' : ''"
                     />
                     <div class="min-w-0">
                         <div class="text-xs font-black text-red uppercase tracking-[0.18em] leading-tight">Admin</div>
-                        <div class="text-[10px] text-white/35 font-semibold truncate">Laptech Console</div>
+                        <div class="text-[10px] text-muted font-semibold truncate">Laptech Console</div>
                     </div>
                 </Link>
 
@@ -142,8 +169,8 @@ const navItemClass = (active) => active
                         <span>Page Views</span>
                     </Link>
 
-                    <div v-if="can('manage users') || can('view audit') || can('manage settings')" class="pt-2.5 mt-2 border-t border-white/5">
-                        <span class="px-3.5 text-[10px] font-black uppercase tracking-[0.18em] text-white/25">System</span>
+                    <div v-if="can('manage users') || can('view audit') || can('manage settings')" class="pt-2.5 mt-2 border-t border-line">
+                        <span class="px-3.5 text-[10px] font-black uppercase tracking-[0.18em] text-muted">System</span>
                     </div>
 
                     <Link
@@ -170,10 +197,17 @@ const navItemClass = (active) => active
                 </nav>
             </div>
 
-            <div class="pt-3 border-t border-white/5 space-y-1">
+            <div class="pt-3 border-t border-line space-y-1">
+                <Link
+                    :href="route('dashboard')"
+                    class="w-full flex items-center gap-3 px-3.5 py-2 text-xs font-semibold text-muted hover:text-ink hover:bg-surface-muted rounded-xl transition"
+                >
+                    <i class="fas fa-user w-4 text-center text-[11px]"></i>
+                    <span>My Account</span>
+                </Link>
                 <Link
                     :href="route('welcome')"
-                    class="w-full flex items-center gap-3 px-3.5 py-2 text-xs font-semibold text-white/50 hover:text-white hover:bg-white/5 rounded-xl transition"
+                    class="w-full flex items-center gap-3 px-3.5 py-2 text-xs font-semibold text-muted hover:text-ink hover:bg-surface-muted rounded-xl transition"
                 >
                     <i class="fas fa-external-link-alt w-4 text-center text-[11px]"></i>
                     <span>View Storefront</span>
@@ -182,7 +216,7 @@ const navItemClass = (active) => active
                     :href="route('logout')"
                     method="post"
                     as="button"
-                    class="w-full text-left flex items-center gap-3 px-3.5 py-2 text-xs font-bold text-red-400 hover:bg-red-400/10 rounded-xl transition"
+                    class="w-full text-left flex items-center gap-3 px-3.5 py-2 text-xs font-bold text-red hover:bg-red/10 rounded-xl transition"
                 >
                     <i class="fas fa-sign-out-alt w-4 text-center text-[11px]"></i>
                     <span>Logout</span>
@@ -191,33 +225,60 @@ const navItemClass = (active) => active
         </aside>
 
         <!-- Main Content -->
-        <main class="flex-1 min-w-0 p-6 lg:p-10">
-            <header class="flex items-center justify-between gap-4 mb-8">
+        <div class="flex-1 min-w-0 flex flex-col">
+            <!-- Sticky Top Console Bar -->
+            <header class="hidden lg:flex sticky top-0 z-30 glass-nav border-b border-line px-8 py-4 items-center justify-between gap-4">
                 <div>
-                    <h1 class="text-2xl sm:text-3xl font-heading font-black">{{ title }}</h1>
-                    <div class="h-1 w-16 bg-red mt-2.5"></div>
+                    <h1 class="text-2xl font-heading font-black tracking-tight text-ink">{{ title }}</h1>
+                    <div class="h-0.5 w-12 bg-brand-gradient mt-1.5 rounded-full"></div>
                 </div>
+
                 <div class="flex items-center gap-3 shrink-0">
-                    <div class="text-right hidden sm:block">
-                        <div class="font-bold text-sm">{{ user?.name }}</div>
-                        <div class="text-[11px] text-red uppercase font-bold tracking-widest">{{ role }}</div>
+                    <button
+                        type="button"
+                        @click="toggleTheme"
+                        :title="isDark ? 'Switch to light mode' : 'Switch to dark mode'"
+                        :aria-label="isDark ? 'Switch to light mode' : 'Switch to dark mode'"
+                        class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-surface border border-line text-xs font-bold text-ink hover:border-red/40 hover:text-red transition shadow-xs"
+                    >
+                        <i class="fas" :class="isDark ? 'fa-sun text-amber-400' : 'fa-moon text-indigo-500'"></i>
+                        <span>{{ isDark ? 'Light' : 'Dark' }}</span>
+                    </button>
+
+                    <div class="h-6 w-px bg-line"></div>
+
+                    <div class="flex items-center gap-3">
+                        <div class="text-right">
+                            <div class="font-bold text-sm text-ink leading-tight">{{ user?.name }}</div>
+                            <div class="text-[10px] text-red uppercase font-bold tracking-widest">{{ role }}</div>
+                        </div>
+                        <div class="w-10 h-10 bg-brand-gradient rounded-xl flex items-center justify-center font-black text-white text-sm shadow-sm shadow-red/20">
+                            {{ initial }}
+                        </div>
                     </div>
-                    <div class="w-10 h-10 bg-red rounded-xl flex items-center justify-center font-black text-white text-sm">{{ initial }}</div>
                 </div>
             </header>
 
-            <!-- Flash Messages -->
-            <div v-if="$page.props.flash.success" class="mb-6 p-4 bg-green-500/10 border border-green-500/20 text-green-400 rounded-2xl flex items-center gap-3 text-sm font-bold">
-                <i class="fas fa-check-circle text-lg"></i>
-                <span>{{ $page.props.flash.success }}</span>
-            </div>
-            <div v-if="$page.props.flash.error" class="mb-6 p-4 bg-red-500/10 border border-red-500/20 text-red-400 rounded-2xl flex items-center gap-3 text-sm font-bold">
-                <i class="fas fa-exclamation-circle text-lg"></i>
-                <span>{{ $page.props.flash.error }}</span>
-            </div>
+            <main class="flex-1 min-w-0 p-5 sm:p-6 lg:p-8 mesh-bg">
+                <!-- Mobile Page Title -->
+                <div class="lg:hidden mb-5">
+                    <h1 class="text-2xl font-heading font-black tracking-tight text-ink">{{ title }}</h1>
+                    <div class="h-0.5 w-12 bg-brand-gradient mt-1.5 rounded-full"></div>
+                </div>
 
-            <slot />
-        </main>
+                <!-- Flash Messages -->
+                <div v-if="$page.props.flash.success" class="mb-6 p-4 bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 rounded-2xl flex items-center gap-3 text-sm font-bold">
+                    <i class="fas fa-check-circle text-lg"></i>
+                    <span>{{ $page.props.flash.success }}</span>
+                </div>
+                <div v-if="$page.props.flash.error" class="mb-6 p-4 bg-red/10 border border-red/25 text-red-dark dark:text-red-light rounded-2xl flex items-center gap-3 text-sm font-bold">
+                    <i class="fas fa-exclamation-circle text-lg"></i>
+                    <span>{{ $page.props.flash.error }}</span>
+                </div>
+
+                <slot />
+            </main>
+        </div>
     </div>
 </template>
 

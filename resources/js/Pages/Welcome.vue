@@ -159,20 +159,20 @@ const searchProducts = () => {
                             v-model="searchQuery"
                             @keyup.enter="searchProducts"
                             type="text"
-                            placeholder="Search..."
+                            placeholder="Search laptops, servers, audio…"
                             class="flex-1 w-full min-w-0 bg-transparent border-none focus:ring-0 px-3 sm:px-4 py-3.5 text-ink placeholder:text-muted text-sm sm:text-base"
                         />
-                        <button @click="searchProducts" class="bg-red hover:bg-red-dark text-white px-5 sm:px-7 py-3.5 font-bold transition text-sm sm:text-base shrink-0">
+                        <button @click="searchProducts" class="bg-brand-gradient hover:opacity-95 text-white px-5 sm:px-7 py-3.5 font-bold transition text-sm sm:text-base shrink-0">
                             Search
                         </button>
                     </div>
 
                     <div class="flex flex-wrap items-center gap-4 mb-8">
-                        <Link :href="route('products.index')" class="inline-flex items-center gap-2 bg-red hover:bg-red-dark text-white px-6 py-3 rounded-full font-bold transition shadow-lg shadow-red/20">
+                        <Link :href="route('products.index')" class="inline-flex items-center gap-2 bg-brand-gradient hover:opacity-95 text-white px-6 py-3 rounded-full font-bold transition shadow-lg shadow-red/20">
                             Start Shopping <i class="fas fa-arrow-right"></i>
                         </Link>
                         <Link :href="route('services.index')" class="inline-flex items-center gap-2 text-ink hover:text-red px-4 py-3 font-bold transition">
-                            <span class="w-9 h-9 rounded-full bg-surface border border-line flex items-center justify-center"><i class="fas fa-play text-xs"></i></span>
+                            <span class="w-9 h-9 rounded-full bg-surface border border-line flex items-center justify-center"><i class="fas fa-tools text-xs"></i></span>
                             Our Services
                         </Link>
                     </div>
@@ -252,7 +252,7 @@ const searchProducts = () => {
         </section>
 
         <!-- Enterprise Servers (our specialty) -->
-        <section v-if="serverProducts?.length" class="relative overflow-hidden bg-charcoal text-white">
+        <section v-if="serverProducts?.length" class="relative overflow-hidden bg-[#0e1017] text-white border-b border-white/10">
             <div class="pointer-events-none absolute inset-0 opacity-80" style="background-image:radial-gradient(38rem 38rem at 90% -20%,rgba(240,84,35,0.28),transparent 60%),radial-gradient(30rem 30rem at 0% 120%,rgba(99,102,241,0.18),transparent 60%);"></div>
             <div class="relative max-w-7xl mx-auto px-6 py-14">
                 <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
@@ -284,7 +284,7 @@ const searchProducts = () => {
                     v-for="cat in sortedCategories"
                     :key="cat.id"
                     :href="route('products.category', cat.slug)"
-                    class="group relative gradient-ring flex flex-col items-center justify-center gap-3 bg-surface border border-line rounded-2xl p-6 hover:border-red/40 hover:shadow-lg transition"
+                    class="group relative gradient-ring flex flex-col items-center justify-center gap-3 bg-surface border border-line rounded-2xl p-6 hover:-translate-y-1 hover:border-red/40 hover:shadow-lg transition duration-300"
                 >
                     <div class="w-14 h-14 rounded-full bg-red/10 group-hover:bg-brand-gradient flex items-center justify-center transition">
                         <i :class="`fas ${iconFor(cat.name)}`" class="text-red group-hover:text-white text-xl transition"></i>
@@ -345,7 +345,7 @@ const searchProducts = () => {
                     v-for="service in featuredServices"
                     :key="service.id"
                     :href="route('services.show', service.slug)"
-                    class="group relative gradient-ring p-8 bg-surface border border-line rounded-2xl hover:border-red/40 hover:shadow-lg transition"
+                    class="group relative gradient-ring p-8 bg-surface border border-line rounded-2xl hover:-translate-y-1 hover:border-red/40 hover:shadow-lg transition duration-300"
                 >
                     <div class="w-14 h-14 bg-red/10 group-hover:bg-brand-gradient rounded-xl flex items-center justify-center mb-5 transition">
                         <i :class="service.icon" class="text-red group-hover:text-white text-2xl transition"></i>
