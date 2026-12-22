@@ -62,6 +62,25 @@ class GeminiTieredAutomationTest extends TestCase
         parent::tearDown();
     }
 
+    protected function makeSampleJpegBytes(bool $blank = false): string
+    {
+        $im = imagecreatetruecolor(320, 240);
+        if ($blank) {
+            $white = imagecolorallocate($im, 255, 255, 255);
+            imagefilledrectangle($im, 0, 0, 319, 239, $white);
+        } else {
+            for ($x = 0; $x < 320; $x += 32) {
+                $col = imagecolorallocate($im, ($x * 3) % 255, (100 + $x) % 255, (220 + $x) % 255);
+                imagefilledrectangle($im, $x, 0, $x + 31, 239, $col);
+            }
+        }
+        ob_start();
+        imagejpeg($im, null, 85);
+        $bytes = ob_get_clean();
+        imagedestroy($im);
+        return $bytes ?: '';
+    }
+
     public function test_admin_settings_persist_tier_rss_and_auto_blog_preferences(): void
     {
         $response = $this->actingAs($this->admin)->post(route('admin.settings.update'), [
@@ -188,7 +207,7 @@ class GeminiTieredAutomationTest extends TestCase
             }
 
             if (str_contains($url, 'cdn.example.test/thinkpad-full.jpg')) {
-                return Http::response('fake-jpeg-bytes', 200, ['Content-Type' => 'image/jpeg']);
+                return Http::response($this->makeSampleJpegBytes(false), 200, ['Content-Type' => 'image/jpeg']);
             }
 
             return Http::response([], 404);
@@ -470,7 +489,7 @@ XML;
                     ],
                 ],
             ], 200),
-            'cdn.example.test/server.jpg' => Http::response('server-jpeg-bytes', 200, ['Content-Type' => 'image/jpeg']),
+            'cdn.example.test/server.jpg' => Http::response($this->makeSampleJpegBytes(false), 200, ['Content-Type' => 'image/jpeg']),
         ]);
 
         // Run automated daily blog generation
@@ -661,5 +680,50 @@ XML;
         $results = app(\App\Services\FreeImageService::class)->search('modern smart office automation tech nairobi desk', 3);
         $this->assertCount(1, $results);
         $this->assertSame('unsplash', $results[0]['source']);
+    }
+
+    public function test_free_image_service_rejects_blank_or_invalid_images_and_retries_next_candidate(): void
+    {
+        Storage::fake('public');
+        Setting::set('unsplash_access_key', 'demo-unsplash-key');
+
+        $blankJpeg = $this->makeSampleJpegBytes(true);
+        $validJpeg = $this->makeSampleJpegBytes(false);
+
+        Http::fake([
+            'api.unsplash.com/search/photos*' => Http::response([
+                'results' => [
+                    [
+                        'id' => 'blank1',
+                        'urls' => ['small' => 'https://cdn.example.test/blank.jpg', 'regular' => 'https://cdn.example.test/blank.jpg'],
+                        'alt_description' => 'Blank white square',
+                        'user' => ['name' => 'Bot'],
+                    ],
+                    [
+                        'id' => 'tiny1',
+                        'urls' => ['small' => 'https://cdn.example.test/tiny.jpg', 'regular' => 'https://cdn.example.test/tiny.jpg'],
+                        'alt_description' => 'Broken html',
+                        'user' => ['name' => 'Bot'],
+                    ],
+                    [
+                        'id' => 'good1',
+                        'urls' => ['small' => 'https://cdn.example.test/good.jpg', 'regular' => 'https://cdn.example.test/good.jpg'],
+                        'alt_description' => 'Real hardware photo',
+                        'user' => ['name' => 'Real Photographer'],
+                    ],
+                ],
+            ], 200),
+            'cdn.example.test/blank.jpg' => Http::response($blankJpeg, 200, ['Content-Type' => 'image/jpeg']),
+            'cdn.example.test/tiny.jpg' => Http::response('<html>Not an image</html>', 200, ['Content-Type' => 'text/html']),
+            'cdn.example.test/good.jpg' => Http::response($validJpeg, 200, ['Content-Type' => 'image/jpeg']),
+        ]);
+
+        $savedPath = app(\App\Services\FreeImageService::class)->searchAndSaveBlogImage('smart tech', 'valid-blog-test');
+        $this->assertNotNull($savedPath);
+        $this->assertStringStartsWith('/storage/blog/valid-blog-test_', $savedPath);
+
+        $relPath = substr($savedPath, strlen('/storage/'));
+        Storage::disk('public')->assertExists($relPath);
+        $this->assertSame($validJpeg, Storage::disk('public')->get($relPath));
     }
 }

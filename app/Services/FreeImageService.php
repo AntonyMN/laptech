@@ -161,7 +161,87 @@ class FreeImageService
     }
 
     /**
-     * Download a remote stock image locally into either public/images/... or storage/app/public/...
+     * Validate that downloaded bytes form a non-blank, usable raster image (JPEG/PNG/WebP).
+     */
+    public function isValidImageBytes(string $bytes, ?string $contentType = null): bool
+    {
+        if (strlen($bytes) < 1500) {
+            return false;
+        }
+
+        if ($contentType !== null && $contentType !== '') {
+            $ct = strtolower($contentType);
+            if (! str_contains($ct, 'image/') || str_contains($ct, 'svg')) {
+                return false;
+            }
+        }
+
+        if (! extension_loaded('gd')) {
+            return true;
+        }
+
+        $img = @imagecreatefromstring($bytes);
+        if (! $img) {
+            return false;
+        }
+
+        $width = imagesx($img);
+        $height = imagesy($img);
+
+        if ($width < 200 || $height < 120) {
+            imagedestroy($img);
+            return false;
+        }
+
+        // Sample a grid across the frame to detect solid/blank placeholder images
+        $stepX = max(1, intdiv($width, 10));
+        $stepY = max(1, intdiv($height, 10));
+        $rVals = [];
+        $gVals = [];
+        $bVals = [];
+        $buckets = [];
+
+        for ($x = 0; $x < $width; $x += $stepX) {
+            for ($y = 0; $y < $height; $y += $stepY) {
+                $rgb = imagecolorat($img, $x, $y);
+                $r = ($rgb >> 16) & 0xFF;
+                $g = ($rgb >> 8) & 0xFF;
+                $b = $rgb & 0xFF;
+                $rVals[] = $r;
+                $gVals[] = $g;
+                $bVals[] = $b;
+                $buckets[intdiv($r, 24) . '_' . intdiv($g, 24) . '_' . intdiv($b, 24)] = true;
+            }
+        }
+
+        imagedestroy($img);
+
+        if (count($buckets) < 3) {
+            return false;
+        }
+
+        $stddev = static function (array $vals): float {
+            $n = count($vals);
+            if ($n <= 1) {
+                return 0.0;
+            }
+            $mean = array_sum($vals) / $n;
+            $sumSq = 0.0;
+            foreach ($vals as $v) {
+                $sumSq += ($v - $mean) ** 2;
+            }
+            return sqrt($sumSq / $n);
+        };
+
+        if ($stddev($rVals) < 3.0 && $stddev($gVals) < 3.0 && $stddev($bVals) < 3.0) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Download a remote stock image locally into public/images/... after verifying it is valid and non-blank.
      */
     public function downloadToPublic(string $remoteUrl, string $publicSubdir = 'images/products/ai', string $slugPrefix = 'stock'): ?string
     {
@@ -170,11 +250,12 @@ class FreeImageService
                 ->withHeaders(['User-Agent' => 'LaptechSolutions/1.0 (https://laptech.co.ke)'])
                 ->get($remoteUrl);
 
-            if (! $resp->successful() || empty($resp->body())) {
+            $contentType = strtolower((string) $resp->header('Content-Type'));
+            if (! $resp->successful() || ! $this->isValidImageBytes($resp->body(), $contentType)) {
+                Log::info('Skipped invalid/blank remote image: ' . $remoteUrl);
                 return null;
             }
 
-            $contentType = strtolower((string) $resp->header('Content-Type'));
             $ext = match (true) {
                 str_contains($contentType, 'png') => 'png',
                 str_contains($contentType, 'webp') => 'webp',
@@ -198,7 +279,7 @@ class FreeImageService
     }
 
     /**
-     * Download a remote stock image into Laravel public storage disk (e.g. for blog posts).
+     * Download a remote stock image into Laravel public storage disk after verifying it is valid and non-blank.
      */
     public function downloadToStorage(string $remoteUrl, string $diskDir = 'blog', string $slugPrefix = 'blog'): ?string
     {
@@ -207,11 +288,12 @@ class FreeImageService
                 ->withHeaders(['User-Agent' => 'LaptechSolutions/1.0 (https://laptech.co.ke)'])
                 ->get($remoteUrl);
 
-            if (! $resp->successful() || empty($resp->body())) {
+            $contentType = strtolower((string) $resp->header('Content-Type'));
+            if (! $resp->successful() || ! $this->isValidImageBytes($resp->body(), $contentType)) {
+                Log::info('Skipped invalid/blank remote blog image: ' . $remoteUrl);
                 return null;
             }
 
-            $contentType = strtolower((string) $resp->header('Content-Type'));
             $ext = match (true) {
                 str_contains($contentType, 'png') => 'png',
                 str_contains($contentType, 'webp') => 'webp',
@@ -230,16 +312,18 @@ class FreeImageService
     }
 
     /**
-     * Convenience: search stock providers and persist the top valid photo locally.
+     * Convenience: search stock providers and persist the first valid, non-blank photo locally.
      */
     public function searchAndSaveProductImage(string $query, string $slugPrefix = 'product'): ?string
     {
-        $candidates = $this->search($query, 4);
-        foreach ($candidates as $candidate) {
-            if (! empty($candidate['url'])) {
-                $local = $this->downloadToPublic($candidate['url'], 'images/products/ai', $slugPrefix);
-                if ($local) {
-                    return $local;
+        foreach (array_unique([$query, 'modern laptop hardware studio']) as $searchQuery) {
+            $candidates = $this->search($searchQuery, 10);
+            foreach ($candidates as $candidate) {
+                if (! empty($candidate['url'])) {
+                    $local = $this->downloadToPublic($candidate['url'], 'images/products/ai', $slugPrefix);
+                    if ($local) {
+                        return $local;
+                    }
                 }
             }
         }
@@ -249,12 +333,14 @@ class FreeImageService
 
     public function searchAndSaveBlogImage(string $query, string $slugPrefix = 'blog'): ?string
     {
-        $candidates = $this->search($query, 4);
-        foreach ($candidates as $candidate) {
-            if (! empty($candidate['url'])) {
-                $local = $this->downloadToStorage($candidate['url'], 'blog', $slugPrefix);
-                if ($local) {
-                    return $local;
+        foreach (array_unique([$query, 'modern technology workspace laptop']) as $searchQuery) {
+            $candidates = $this->search($searchQuery, 10);
+            foreach ($candidates as $candidate) {
+                if (! empty($candidate['url'])) {
+                    $local = $this->downloadToStorage($candidate['url'], 'blog', $slugPrefix);
+                    if ($local) {
+                        return $local;
+                    }
                 }
             }
         }

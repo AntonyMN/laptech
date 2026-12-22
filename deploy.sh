@@ -57,6 +57,7 @@ echo "2. Syncing code (excludes ALL .env* — server .env is source of truth)...
 rsync -az --delete -e "$SSH_WRAP" \
     --exclude 'node_modules' --exclude 'vendor' --exclude '.git' \
     --exclude '.env*' --exclude 'public/hot' --exclude 'public/storage' \
+    --exclude 'storage/app/public' --exclude 'public/images/products/ai' \
     --exclude 'storage/*.key' --exclude 'storage/logs/*' \
     --exclude 'bootstrap/cache/*' --exclude 'storage/framework/cache/*' \
     --exclude 'storage/framework/sessions/*' --exclude 'storage/framework/views/*' \

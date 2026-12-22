@@ -7,12 +7,13 @@ const props = defineProps({
     aiDefaults: { type: Object, default: () => ({}) },
     rssFeedsCount: { type: Number, default: 0 },
     calendarContext: { type: Object, default: () => ({}) },
+    defaultExpanded: { type: Boolean, default: true },
 });
 
 const emit = defineEmits(['generated', 'image-selected']);
 
 const isPro = computed(() => props.aiTier === 'pro');
-const expanded = ref(true);
+const expanded = ref(props.defaultExpanded);
 
 // Content Generation Parameters
 const topic = ref(props.initialTitle || '');

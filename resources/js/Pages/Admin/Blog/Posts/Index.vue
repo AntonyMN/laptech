@@ -11,6 +11,7 @@ const props = defineProps({
 
 const form = useForm({});
 const runningDaily = ref(false);
+const readingPost = ref(null);
 const nowMs = ref(Date.now());
 let tickTimer = null;
 
@@ -42,6 +43,9 @@ const stopCountdown = async (post) => {
     try {
         await window.axios.post(route('admin.blog-posts.cancel-countdown', post.id));
         window.toastr?.success('Auto-publish countdown stopped. Kept as draft.');
+        if (readingPost.value?.id === post.id) {
+            readingPost.value = { ...post, auto_publish_cancelled: true, auto_publish_at: null };
+        }
         router.reload({ only: ['posts'] });
     } catch (e) {
         window.toastr?.error('Failed to stop auto-publish countdown.');
@@ -52,6 +56,9 @@ const publishNow = async (post) => {
     try {
         await window.axios.post(route('admin.blog-posts.publish-now', post.id));
         window.toastr?.success('Article published immediately.');
+        if (readingPost.value?.id === post.id) {
+            readingPost.value = { ...post, is_published: true, auto_publish_at: null };
+        }
         router.reload({ only: ['posts'] });
     } catch (e) {
         window.toastr?.error('Failed to publish article.');
@@ -81,7 +88,7 @@ const runAutoBlogNow = async () => {
 <template>
     <Head title="Blog Posts - Admin" />
 
-    <AdminLayout>
+    <AdminLayout title="Blog Posts">
         <div class="flex flex-wrap items-center justify-between gap-4 mb-8">
             <h1 class="text-4xl font-black italic tracking-tighter">Editorial <span class="text-red">Archive.</span></h1>
             <div class="flex flex-wrap items-center gap-3">
@@ -126,17 +133,26 @@ const runAutoBlogNow = async () => {
 
         <div class="grid gap-6">
             <div v-for="post in posts" :key="post.id" class="bg-charcoal-light border border-white/5 rounded-[2.5rem] p-6 flex flex-col md:flex-row gap-8 items-center group hover:border-red/30 transition">
-                <div class="w-full md:w-48 h-32 rounded-2xl overflow-hidden shrink-0 bg-charcoal relative">
-                    <img v-if="post.featured_image" :src="post.featured_image" class="w-full h-full object-cover group-hover:scale-110 transition duration-500" />
-                    <div v-else class="w-full h-full flex items-center justify-center text-white/10">
-                        <i class="fas fa-image text-4xl"></i>
+                <button
+                    type="button"
+                    @click="readingPost = post"
+                    class="w-full md:w-48 h-32 rounded-2xl overflow-hidden shrink-0 bg-charcoal relative text-left cursor-pointer"
+                    title="Read full article"
+                >
+                    <img v-if="post.featured_image" :src="post.featured_image" :alt="post.title" class="w-full h-full object-cover group-hover:scale-105 transition duration-500" />
+                    <div v-else class="w-full h-full flex flex-col items-center justify-center text-white/15 gap-1">
+                        <i class="fas fa-image text-3xl"></i>
+                        <span class="text-[9px] uppercase tracking-widest">No Image</span>
                     </div>
-                    <div v-if="!post.is_published" class="absolute inset-0 bg-charcoal/60 backdrop-blur-sm flex items-center justify-center">
-                        <span class="text-[10px] font-black uppercase tracking-widest bg-white/10 px-3 py-1 rounded-full text-white">Draft</span>
-                    </div>
-                </div>
+                    <span
+                        v-if="!post.is_published"
+                        class="absolute top-2.5 left-2.5 text-[10px] font-black uppercase tracking-widest bg-black/75 border border-white/20 px-2.5 py-0.5 rounded-full text-amber-300 shadow"
+                    >
+                        Draft
+                    </span>
+                </button>
 
-                <div class="flex-1">
+                <div class="flex-1 min-w-0">
                     <div class="flex flex-wrap items-center gap-3 mb-2">
                         <span class="text-[10px] font-black uppercase tracking-widest text-red bg-red/10 px-3 py-1 rounded-full">
                             {{ post.category?.name }}
@@ -161,11 +177,24 @@ const runAutoBlogNow = async () => {
                             {{ post.published_at ? new Date(post.published_at).toLocaleDateString() : 'Unpublished' }}
                         </span>
                     </div>
-                    <h3 class="text-2xl font-bold mb-2">{{ post.title }}</h3>
+                    <h3
+                        @click="readingPost = post"
+                        class="text-2xl font-bold mb-2 cursor-pointer hover:text-red transition"
+                    >
+                        {{ post.title }}
+                    </h3>
                     <p class="text-white/40 text-sm line-clamp-1 italic">{{ post.excerpt }}</p>
 
-                    <div v-if="post.auto_publish_at && !post.is_published && !post.auto_publish_cancelled" class="mt-3 flex flex-wrap gap-2">
+                    <div class="mt-3 flex flex-wrap gap-2">
                         <button
+                            type="button"
+                            @click="readingPost = post"
+                            class="px-3.5 py-1.5 bg-white/5 hover:bg-white/10 border border-white/10 text-white/80 rounded-xl text-[11px] font-bold transition"
+                        >
+                            <i class="fas fa-book-open mr-1.5 text-red"></i>Read Content
+                        </button>
+                        <button
+                            v-if="post.auto_publish_at && !post.is_published && !post.auto_publish_cancelled"
                             type="button"
                             @click="stopCountdown(post)"
                             class="px-3.5 py-1.5 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 rounded-xl text-[11px] font-bold transition"
@@ -173,6 +202,7 @@ const runAutoBlogNow = async () => {
                             <i class="fas fa-hand-paper mr-1"></i>Stop Auto-Publish
                         </button>
                         <button
+                            v-if="!post.is_published"
                             type="button"
                             @click="publishNow(post)"
                             class="px-3.5 py-1.5 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 rounded-xl text-[11px] font-bold transition"
@@ -183,10 +213,13 @@ const runAutoBlogNow = async () => {
                 </div>
 
                 <div class="flex gap-2 shrink-0">
-                    <Link :href="route('admin.blog-posts.edit', post.id)" class="w-12 h-12 bg-white/5 hover:bg-red rounded-2xl flex items-center justify-center transition">
+                    <button @click="readingPost = post" title="Read Article" class="w-12 h-12 bg-white/5 hover:bg-white/10 rounded-2xl flex items-center justify-center transition">
+                        <i class="fas fa-eye"></i>
+                    </button>
+                    <Link :href="route('admin.blog-posts.edit', post.id)" title="Edit Article" class="w-12 h-12 bg-white/5 hover:bg-red rounded-2xl flex items-center justify-center transition">
                         <i class="fas fa-edit"></i>
                     </Link>
-                    <button @click="deletePost(post.id)" class="w-12 h-12 bg-white/5 hover:bg-red rounded-2xl flex items-center justify-center transition">
+                    <button @click="deletePost(post.id)" title="Delete Article" class="w-12 h-12 bg-white/5 hover:bg-red rounded-2xl flex items-center justify-center transition">
                         <i class="fas fa-trash"></i>
                     </button>
                 </div>
@@ -197,5 +230,141 @@ const runAutoBlogNow = async () => {
                 <p class="text-white/20 font-bold uppercase tracking-widest italic text-xl">The editorial archive is empty</p>
             </div>
         </div>
+
+        <!-- Full Article Reader Modal -->
+        <Teleport to="body">
+            <div v-if="readingPost" class="fixed inset-0 z-[80] flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
+                <div class="fixed inset-0 bg-black/85 backdrop-blur-sm" @click="readingPost = null"></div>
+
+                <div class="relative w-full max-w-4xl bg-charcoal-light border border-white/10 rounded-[2rem] shadow-2xl text-white overflow-hidden z-10 flex flex-col max-h-[90vh]">
+                    <div class="px-8 py-5 border-b border-white/10 flex items-center justify-between gap-4 bg-charcoal/70">
+                        <div class="flex flex-wrap items-center gap-2.5">
+                            <span class="text-[10px] font-black uppercase tracking-widest text-red bg-red/10 px-3 py-1 rounded-full">
+                                {{ readingPost.category?.name || 'Blog' }}
+                            </span>
+                            <span
+                                :class="readingPost.is_published ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/25' : 'text-amber-300 bg-amber-500/10 border-amber-500/25'"
+                                class="text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full border"
+                            >
+                                {{ readingPost.is_published ? 'Published' : 'Draft' }}
+                            </span>
+                            <span
+                                v-if="readingPost.auto_publish_at && !readingPost.is_published && !readingPost.auto_publish_cancelled"
+                                class="text-[10px] font-black uppercase tracking-widest text-amber-300 bg-amber-500/15 border border-amber-500/30 px-3 py-1 rounded-full"
+                            >
+                                Auto-publishes in {{ formatCountdown(remainingSeconds(readingPost)) }}
+                            </span>
+                        </div>
+
+                        <button
+                            type="button"
+                            @click="readingPost = null"
+                            class="w-9 h-9 rounded-xl bg-white/5 hover:bg-white/10 flex items-center justify-center text-white/50 hover:text-white transition"
+                        >
+                            <i class="fas fa-times"></i>
+                        </button>
+                    </div>
+
+                    <div class="p-8 overflow-y-auto flex-1 space-y-6">
+                        <img
+                            v-if="readingPost.featured_image"
+                            :src="readingPost.featured_image"
+                            :alt="readingPost.title"
+                            class="w-full max-h-80 object-cover rounded-2xl border border-white/10"
+                        />
+
+                        <h2 class="text-2xl sm:text-3xl font-black leading-tight">{{ readingPost.title }}</h2>
+
+                        <p v-if="readingPost.excerpt" class="text-sm text-white/60 italic border-l-2 border-red pl-4">
+                            {{ readingPost.excerpt }}
+                        </p>
+
+                        <div v-if="readingPost.source_url" class="text-xs text-white/40 flex items-center gap-2">
+                            <i class="fas fa-link text-sky-400"></i>
+                            <span>RSS Context:</span>
+                            <a :href="readingPost.source_url" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:underline truncate">
+                                {{ readingPost.source_url }}
+                            </a>
+                        </div>
+
+                        <div
+                            class="article-reader-body text-white/85 leading-relaxed space-y-4 pt-2 border-t border-white/10"
+                            v-html="readingPost.content"
+                        ></div>
+                    </div>
+
+                    <div class="px-8 py-4 border-t border-white/10 bg-charcoal/70 flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex flex-wrap gap-2">
+                            <button
+                                v-if="readingPost.auto_publish_at && !readingPost.is_published && !readingPost.auto_publish_cancelled"
+                                type="button"
+                                @click="stopCountdown(readingPost)"
+                                class="px-4 py-2 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 rounded-xl text-xs font-bold transition"
+                            >
+                                <i class="fas fa-hand-paper mr-1.5"></i>Stop Auto-Publish
+                            </button>
+                            <button
+                                v-if="!readingPost.is_published"
+                                type="button"
+                                @click="publishNow(readingPost)"
+                                class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition"
+                            >
+                                <i class="fas fa-check mr-1.5"></i>Publish Now
+                            </button>
+                        </div>
+
+                        <div class="flex items-center gap-3">
+                            <button
+                                type="button"
+                                @click="readingPost = null"
+                                class="px-5 py-2.5 rounded-xl text-xs font-bold text-white/60 hover:text-white"
+                            >
+                                Close
+                            </button>
+                            <Link
+                                :href="route('admin.blog-posts.edit', readingPost.id)"
+                                class="px-6 py-2.5 bg-red hover:bg-red-light text-white rounded-xl text-xs font-bold transition flex items-center gap-2"
+                            >
+                                <i class="fas fa-edit"></i>
+                                Edit / Update Article
+                            </Link>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </Teleport>
     </AdminLayout>
 </template>
+
+<style scoped>
+.article-reader-body :deep(h2) {
+    font-size: 1.35rem;
+    font-weight: 800;
+    color: #fff;
+    margin-top: 1.25rem;
+    margin-bottom: 0.5rem;
+}
+.article-reader-body :deep(h3) {
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: #f3f4f6;
+    margin-top: 1rem;
+    margin-bottom: 0.4rem;
+}
+.article-reader-body :deep(p) {
+    margin-bottom: 0.9rem;
+    color: rgba(255, 255, 255, 0.82);
+}
+.article-reader-body :deep(ul),
+.article-reader-body :deep(ol) {
+    padding-left: 1.5rem;
+    margin-bottom: 0.9rem;
+    list-style: disc;
+}
+.article-reader-body :deep(blockquote) {
+    border-left: 3px solid #F05423;
+    padding-left: 1rem;
+    font-style: italic;
+    color: rgba(255, 255, 255, 0.7);
+}
+</style>

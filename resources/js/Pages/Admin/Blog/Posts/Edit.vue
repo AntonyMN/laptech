@@ -14,6 +14,7 @@ const props = defineProps({
     calendarContext: { type: Object, default: () => ({}) },
 });
 
+const contentMode = ref('wysiwyg'); // 'wysiwyg' | 'html' | 'preview'
 const nowMs = ref(Date.now());
 let timer = null;
 onMounted(() => { timer = setInterval(() => { nowMs.value = Date.now(); }, 1000); });
@@ -107,7 +108,7 @@ const submit = () => {
 <template>
     <Head title="Edit Blog Post - Admin" />
 
-    <AdminLayout>
+    <AdminLayout :title="'Edit: ' + post.title">
         <div class="flex items-center gap-6 mb-10">
             <Link :href="route('admin.blog-posts.index')" class="w-12 h-12 bg-white/5 hover:bg-white/10 rounded-2xl flex items-center justify-center transition">
                 <i class="fas fa-arrow-left"></i>
@@ -143,6 +144,7 @@ const submit = () => {
                 :ai-defaults="aiDefaults"
                 :rss-feeds-count="rssFeedsCount"
                 :calendar-context="calendarContext"
+                :default-expanded="false"
                 @generated="handleAiGenerated"
                 @image-selected="onImageResolved"
             />
@@ -166,8 +168,32 @@ const submit = () => {
                         </div>
 
                         <div class="space-y-2">
-                            <label class="text-xs font-bold uppercase tracking-widest text-white/30">Content</label>
-                            <QuillEditor v-model="form.content" />
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <label class="text-xs font-bold uppercase tracking-widest text-white/30">Content</label>
+                                <div class="flex items-center gap-1 bg-charcoal border border-white/10 rounded-xl p-1 text-xs">
+                                    <button type="button" @click="contentMode = 'wysiwyg'" :class="contentMode === 'wysiwyg' ? 'bg-red text-white' : 'text-white/50 hover:text-white'" class="px-3 py-1 rounded-lg font-bold transition">
+                                        Editor
+                                    </button>
+                                    <button type="button" @click="contentMode = 'preview'" :class="contentMode === 'preview' ? 'bg-red text-white' : 'text-white/50 hover:text-white'" class="px-3 py-1 rounded-lg font-bold transition">
+                                        Read View
+                                    </button>
+                                    <button type="button" @click="contentMode = 'html'" :class="contentMode === 'html' ? 'bg-red text-white' : 'text-white/50 hover:text-white'" class="px-3 py-1 rounded-lg font-bold transition">
+                                        HTML Source
+                                    </button>
+                                </div>
+                            </div>
+                            <QuillEditor v-if="contentMode === 'wysiwyg'" v-model="form.content" />
+                            <div
+                                v-else-if="contentMode === 'preview'"
+                                class="bg-charcoal border border-white/10 rounded-2xl p-6 min-h-[280px] text-white/85 leading-relaxed space-y-3"
+                                v-html="form.content"
+                            ></div>
+                            <textarea
+                                v-else
+                                v-model="form.content"
+                                rows="14"
+                                class="w-full bg-charcoal border border-white/10 rounded-2xl p-4 font-mono text-xs text-white focus:border-red focus:ring-0"
+                            ></textarea>
                         </div>
                     </div>
                 </div>
