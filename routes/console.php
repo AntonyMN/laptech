@@ -25,5 +25,6 @@ Schedule::command('blog:generate-daily')
 
         return '08:00';
     })())
+    ->timezone('Africa/Nairobi')
     ->withoutOverlapping()
     ->onOneServer();

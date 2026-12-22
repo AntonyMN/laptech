@@ -11,6 +11,7 @@ const props = defineProps({
     aiTier: { type: String, default: 'free' },
     rssFeedsCount: { type: Number, default: 0 },
     aiDefaults: { type: Object, default: () => ({}) },
+    calendarContext: { type: Object, default: () => ({}) },
 });
 
 const form = useForm({
@@ -87,6 +88,7 @@ const submit = () => {
                 :initial-title="form.title"
                 :ai-defaults="aiDefaults"
                 :rss-feeds-count="rssFeedsCount"
+                :calendar-context="calendarContext"
                 @generated="handleAiGenerated"
                 @image-selected="onImageResolved"
             />

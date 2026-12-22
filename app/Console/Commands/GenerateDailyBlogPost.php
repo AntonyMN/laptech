@@ -45,8 +45,9 @@ class GenerateDailyBlogPost extends Command
         }
 
         // Prevent duplicate automated runs on the same day unless --force is passed
+        $nairobiNow = now('Africa/Nairobi');
         $lastRun = Setting::get('blog_auto_last_run');
-        if (! $force && is_array($lastRun) && ! empty($lastRun['date']) && $lastRun['date'] === now()->toDateString()) {
+        if (! $force && is_array($lastRun) && ! empty($lastRun['date']) && $lastRun['date'] === $nairobiNow->toDateString()) {
             $this->info('Daily blog post already generated today (' . $lastRun['date'] . ').');
             return self::SUCCESS;
         }
@@ -80,6 +81,7 @@ class GenerateDailyBlogPost extends Command
             'rss_item' => $rssItem,
             'existing_titles' => $existingTitles,
             'use_rss' => ! $isPro,
+            'date' => $nairobiNow,
         ]);
 
         if (empty($generated['content']) || empty($generated['title'])) {
@@ -141,12 +143,13 @@ class GenerateDailyBlogPost extends Command
                 'expertise' => $expertise,
                 'automated' => true,
                 'image_query' => $generated['image_query'] ?? null,
+                'observances' => $generated['observances'] ?? [],
             ],
         ]);
 
         Setting::set('blog_auto_last_run', [
-            'date' => now()->toDateString(),
-            'at' => now()->toIso8601String(),
+            'date' => $nairobiNow->toDateString(),
+            'at' => $nairobiNow->toIso8601String(),
             'post_id' => $post->id,
             'post_title' => $post->title,
             'tier' => $tier,

@@ -11,6 +11,7 @@ use Inertia\Inertia;
 use App\Models\Category;
 use App\Models\ServiceCategory;
 use App\Models\Service;
+use App\Services\CalendarObservanceService;
 use App\Services\FreeImageService;
 use App\Services\GeminiService;
 use App\Services\HtmlSanitizer;
@@ -505,12 +506,13 @@ class AdminController extends Controller
         ]);
     }
 
-    public function createBlogPost(RssFeedService $rss)
+    public function createBlogPost(RssFeedService $rss, CalendarObservanceService $calendar)
     {
         return Inertia::render('Admin/Blog/Posts/Create', [
             'categories' => \App\Models\BlogCategory::all(),
             'aiTier' => Setting::get('gemini_tier', 'free'),
             'rssFeedsCount' => count($rss->getConfiguredFeeds()),
+            'calendarContext' => $calendar->forDate(),
             'aiDefaults' => [
                 'length' => Setting::get('blog_auto_length', 'medium'),
                 'tone' => Setting::get('blog_auto_tone', 'professional'),
@@ -552,13 +554,14 @@ class AdminController extends Controller
         return redirect()->route('admin.blog-posts.index')->with('success', 'Blog post created.');
     }
 
-    public function editBlogPost(\App\Models\BlogPost $post, RssFeedService $rss)
+    public function editBlogPost(\App\Models\BlogPost $post, RssFeedService $rss, CalendarObservanceService $calendar)
     {
         return Inertia::render('Admin/Blog/Posts/Edit', [
             'post' => $post,
             'categories' => \App\Models\BlogCategory::all(),
             'aiTier' => Setting::get('gemini_tier', 'free'),
             'rssFeedsCount' => count($rss->getConfiguredFeeds()),
+            'calendarContext' => $calendar->forDate(),
             'aiDefaults' => [
                 'length' => Setting::get('blog_auto_length', 'medium'),
                 'tone' => Setting::get('blog_auto_tone', 'professional'),
@@ -666,6 +669,7 @@ class AdminController extends Controller
                 'source_url' => $generated['source_url'],
                 'tier' => $generated['tier'],
                 'featured_image' => $featuredImage,
+                'observances' => $generated['observances'] ?? [],
             ]);
         }
 

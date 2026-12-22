@@ -19,10 +19,12 @@ class GeminiService
     protected string $imageModel;
     protected FreeImageService $freeImages;
     protected RssFeedService $rssFeeds;
+    protected CalendarObservanceService $calendar;
 
     public function __construct(
         ?FreeImageService $freeImages = null,
         ?RssFeedService $rssFeeds = null,
+        ?CalendarObservanceService $calendar = null,
     ) {
         $this->apiKey = Setting::get('gemini_api_key') ?: config('services.gemini.key');
         $tierSetting = strtolower((string) Setting::get('gemini_tier', 'free'));
@@ -32,6 +34,7 @@ class GeminiService
         $this->imageModel = Setting::get('gemini_image_model') ?: 'imagen-3.0-generate-002';
         $this->freeImages = $freeImages ?? app(FreeImageService::class);
         $this->rssFeeds = $rssFeeds ?? app(RssFeedService::class);
+        $this->calendar = $calendar ?? app(CalendarObservanceService::class);
     }
 
     public function getApiKey(): ?string
@@ -755,6 +758,9 @@ Additional Guidance: " . ($userGuidance ?: 'Improve clarity, highlight durabilit
             ? 'Avoid repeating these existing article titles: ' . implode(' | ', array_slice($existingTitles, 0, 15))
             : '';
 
+        $calendarContext = $this->calendar->forDate($options['date'] ?? null, 3);
+        $calendarPrompt = $calendarContext['prompt_context'];
+
         $systemInstruction = "You are the Lead Technology Editor for Laptech Solutions (https://laptech.co.ke), based in {$location}.
 Write an original, SEO-optimized article ready to publish in a rich WYSIWYG editor.
 
@@ -765,6 +771,9 @@ Audience & Style Requirements:
 - Tone: {$toneDescription}
 - Target Word Count: {$wordTarget}
 {$avoidText}
+
+Date, Kenya & Global Observance Context:
+{$calendarPrompt}
 
 Formatting Rules:
 - Return strict JSON with keys: title, slug, excerpt, content, image_query.
@@ -777,6 +786,7 @@ Formatting Rules:
         if ($notes !== '') {
             $userParts[] = "Editor Notes / Key Points:\n{$notes}";
         }
+        $userParts[] = "Calendar Awareness:\n{$calendarPrompt}";
         if ($contextBlock !== '') {
             $userParts[] = $contextBlock;
         }
@@ -816,6 +826,8 @@ Formatting Rules:
             'image_query' => trim((string) ($decoded['image_query'] ?? $finalTitle)),
             'source_url' => $sourceUrl,
             'tier' => $this->tier,
+            'calendar_date' => $calendarContext['date'],
+            'observances' => array_merge($calendarContext['today'], $calendarContext['upcoming']),
         ];
     }
 

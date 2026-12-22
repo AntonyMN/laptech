@@ -6,6 +6,7 @@ const props = defineProps({
     initialTitle: { type: String, default: '' },
     aiDefaults: { type: Object, default: () => ({}) },
     rssFeedsCount: { type: Number, default: 0 },
+    calendarContext: { type: Object, default: () => ({}) },
 });
 
 const emit = defineEmits(['generated', 'image-selected']);
@@ -211,6 +212,33 @@ const generateArticle = async () => {
         </div>
 
         <div v-if="expanded" class="p-8 space-y-6">
+            <!-- Date & Kenya/Global Observance Banner -->
+            <div v-if="calendarContext?.formatted_date" class="bg-charcoal border border-white/10 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div class="flex items-center gap-2 text-white/60">
+                    <i class="fas fa-calendar-day text-red"></i>
+                    <span>{{ calendarContext.formatted_date }} (EAT)</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <span
+                        v-for="(ev, idx) in calendarContext.today || []"
+                        :key="'t-' + idx"
+                        class="px-2.5 py-0.5 rounded-full bg-red/15 text-red border border-red/30 font-bold text-[11px]"
+                    >
+                        Today: {{ ev.name }}
+                    </span>
+                    <span
+                        v-for="(ev, idx) in calendarContext.upcoming || []"
+                        :key="'u-' + idx"
+                        class="px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold text-[11px]"
+                    >
+                        Upcoming ({{ ev.days_away === 1 ? 'tomorrow' : `in ${ev.days_away}d` }}): {{ ev.name }}
+                    </span>
+                    <span v-if="!calendarContext.today?.length && !calendarContext.upcoming?.length" class="text-white/35">
+                        Standard tech editorial day
+                    </span>
+                </div>
+            </div>
+
             <!-- Topic + RSS Selector -->
             <div class="space-y-2">
                 <div class="flex flex-wrap items-center justify-between gap-2">

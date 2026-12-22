@@ -491,4 +491,67 @@ XML;
             ->assertExitCode(0);
         $this->assertSame(2, BlogPost::count());
     }
+
+    public function test_calendar_observance_service_detects_kenya_global_and_special_days(): void
+    {
+        $calendar = app(\App\Services\CalendarObservanceService::class);
+
+        // Dec 12 -> Jamhuri Day (Kenya)
+        $jamhuri = $calendar->forDate(\Carbon\Carbon::createFromDate(2026, 12, 12, 'Africa/Nairobi'));
+        $this->assertSame('Jamhuri Day', $jamhuri['today'][0]['name'] ?? null);
+
+        // Dec 22 -> Christmas Eve (2d) + Christmas Day (3d) in upcoming window
+        $dec22 = $calendar->forDate(\Carbon\Carbon::createFromDate(2026, 12, 22, 'Africa/Nairobi'));
+        $upcomingNames = array_column($dec22['upcoming'], 'name');
+        $this->assertContains('Christmas Eve', $upcomingNames);
+        $this->assertContains('Christmas Day', $upcomingNames);
+
+        // Feb 14 -> Valentine's Day; Mar 8 -> Women's Day; Nov 19 -> Men's Day
+        $this->assertSame("Valentine's Day", $calendar->forDate(\Carbon\Carbon::createFromDate(2026, 2, 14, 'Africa/Nairobi'))['today'][0]['name'] ?? null);
+        $this->assertSame("International Women's Day", $calendar->forDate(\Carbon\Carbon::createFromDate(2026, 3, 8, 'Africa/Nairobi'))['today'][0]['name'] ?? null);
+        $this->assertSame("International Men's Day", $calendar->forDate(\Carbon\Carbon::createFromDate(2026, 11, 19, 'Africa/Nairobi'))['today'][0]['name'] ?? null);
+
+        // 2026 Mother's Day (2nd Sunday of May -> May 10) & Black Friday (Nov 27)
+        $this->assertSame("Mother's Day", $calendar->forDate(\Carbon\Carbon::createFromDate(2026, 5, 10, 'Africa/Nairobi'))['today'][0]['name'] ?? null);
+        $this->assertSame('Black Friday', $calendar->forDate(\Carbon\Carbon::createFromDate(2026, 11, 27, 'Africa/Nairobi'))['today'][0]['name'] ?? null);
+    }
+
+    public function test_gemini_blog_prompt_incorporates_holiday_and_special_day_context(): void
+    {
+        $capturedSystem = '';
+        $capturedUser = '';
+
+        Http::fake([
+            'generativelanguage.googleapis.com/v1beta/models/*' => function ($request) use (&$capturedSystem, &$capturedUser) {
+                $body = $request->data();
+                $capturedSystem = $body['system_instruction']['parts'][0]['text'] ?? '';
+                $capturedUser = $body['contents'][0]['parts'][0]['text'] ?? '';
+
+                return Http::response([
+                    'candidates' => [[
+                        'content' => [
+                            'parts' => [[
+                                'text' => json_encode([
+                                    'title' => 'Black Friday Hardware Buyer Guide for Kenyan SMEs',
+                                    'slug' => 'black-friday-hardware-buyer-guide-kenya',
+                                    'excerpt' => 'Smart Black Friday laptop & server buying tips in Nairobi.',
+                                    'content' => '<h2>Smart Black Friday Deals</h2><p>Compare specs carefully.</p>',
+                                    'image_query' => 'black friday laptop deals office',
+                                ]),
+                            ]],
+                        ],
+                    ]],
+                ], 200);
+            },
+        ]);
+
+        $result = app(GeminiService::class)->generateStructuredBlogPost([
+            'topic' => 'Buying Business Laptops on Black Friday',
+            'date' => \Carbon\Carbon::createFromDate(2026, 11, 27, 'Africa/Nairobi'),
+        ]);
+
+        $this->assertStringContainsString('Black Friday', $capturedSystem);
+        $this->assertStringContainsString('Black Friday', $capturedUser);
+        $this->assertSame('Black Friday', $result['observances'][0]['name'] ?? null);
+    }
 }
