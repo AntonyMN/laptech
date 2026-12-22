@@ -55,6 +55,7 @@ const form = useForm({
     currency: props.settings.currency || 'KES',
     logo_file: null,
     reset_logo: false,
+    watermark_enabled: Boolean(props.settings.watermark_enabled),
     gemini_api_key: props.settings.gemini_api_key || '',
     gemini_tier: props.settings.gemini_tier || 'free',
     gemini_model: props.settings.gemini_model || 'gemini-2.0-flash',
@@ -346,6 +347,21 @@ const saveSettings = () => {
                             <span v-if="form.reset_logo" class="text-xs text-orange-400 font-bold">
                                 Will revert to default upon saving
                             </span>
+                        </div>
+
+                        <div class="mt-4 pt-4 border-t border-white/5 flex items-center justify-between gap-4">
+                            <div>
+                                <div class="text-xs font-bold text-white">Watermark New Uploads (laptech.co.ke)</div>
+                                <div class="text-[11px] text-white/40">Stamps a subtle corner badge on newly uploaded or AI-generated images.</div>
+                            </div>
+                            <button
+                                type="button"
+                                @click="form.watermark_enabled = !form.watermark_enabled"
+                                :class="form.watermark_enabled ? 'bg-red' : 'bg-white/10'"
+                                class="w-12 h-6 rounded-full relative transition duration-300 shrink-0"
+                            >
+                                <div :class="form.watermark_enabled ? 'translate-x-6' : 'translate-x-1'" class="absolute top-1 w-4 h-4 bg-white rounded-full transition-transform"></div>
+                            </button>
                         </div>
                     </div>
                 </div>

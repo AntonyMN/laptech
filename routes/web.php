@@ -145,31 +145,33 @@ Route::get('/', function () {
 Route::get('/sitemap.xml', [\App\Http\Controllers\SitemapController::class, 'index'])->name('sitemap');
 Route::get('/sitemap', fn () => redirect()->route('sitemap', [], 301));
 
-Route::get('/products', [ProductController::class, 'index'])->name('products.index');
-Route::get('/products/category/{slug}', [ProductController::class, 'category'])->name('products.category');
-Route::get('/products/{slug}', [ProductController::class, 'show'])->name('products.show');
+Route::middleware('throttle:120,1')->group(function () {
+    Route::get('/products', [ProductController::class, 'index'])->name('products.index');
+    Route::get('/products/category/{slug}', [ProductController::class, 'category'])->name('products.category');
+    Route::get('/products/{slug}', [ProductController::class, 'show'])->name('products.show');
 
-Route::get('/services', [ServiceController::class, 'index'])->name('services.index');
-Route::get('/services/{slug}', [ServiceController::class, 'show'])->name('services.show');
+    Route::get('/services', [ServiceController::class, 'index'])->name('services.index');
+    Route::get('/services/{slug}', [ServiceController::class, 'show'])->name('services.show');
 
-Route::get('/blog', [\App\Http\Controllers\BlogController::class, 'index'])->name('blog.index');
-Route::get('/blog/{slug}', [\App\Http\Controllers\BlogController::class, 'show'])->name('blog.show');
+    Route::get('/blog', [\App\Http\Controllers\BlogController::class, 'index'])->name('blog.index');
+    Route::get('/blog/{slug}', [\App\Http\Controllers\BlogController::class, 'show'])->name('blog.show');
+
+    Route::get('/compare', [\App\Http\Controllers\CompareController::class, 'index'])->name('compare.index');
+    Route::post('/compare/{product}', [\App\Http\Controllers\CompareController::class, 'add'])->name('compare.add');
+    Route::delete('/compare/{product}', [\App\Http\Controllers\CompareController::class, 'remove'])->name('compare.remove');
+    Route::delete('/compare', [\App\Http\Controllers\CompareController::class, 'clear'])->name('compare.clear');
+});
 
 Route::get('/quotes/create', [QuoteController::class, 'create'])->name('quotes.create');
-Route::post('/quotes', [QuoteController::class, 'store'])->name('quotes.store');
+Route::post('/quotes', [QuoteController::class, 'store'])->middleware('throttle:15,1')->name('quotes.store');
 
 Route::get('/checkout', [OrderController::class, 'create'])->name('checkout');
-Route::post('/orders', [OrderController::class, 'store'])->name('orders.store');
+Route::post('/orders', [OrderController::class, 'store'])->middleware('throttle:15,1')->name('orders.store');
 Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
 
 Route::middleware(['auth'])->group(function () {
     // Other auth routes if any
 });
-
-Route::get('/compare', [\App\Http\Controllers\CompareController::class, 'index'])->name('compare.index');
-Route::post('/compare/{product}', [\App\Http\Controllers\CompareController::class, 'add'])->name('compare.add');
-Route::delete('/compare/{product}', [\App\Http\Controllers\CompareController::class, 'remove'])->name('compare.remove');
-Route::delete('/compare', [\App\Http\Controllers\CompareController::class, 'clear'])->name('compare.clear');
 
 
 Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {

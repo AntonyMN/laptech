@@ -289,6 +289,7 @@ const listenForAiTask = (taskId, onComplete, onError) => {
     cleanupAiListeners();
 
     // 1. WebSocket via Laravel Echo (Reverb)
+    window.ensureEcho?.();
     if (window.Echo) {
         try {
             echoChannel = window.Echo.channel(`ai-tasks.${taskId}`);

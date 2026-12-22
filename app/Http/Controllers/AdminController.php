@@ -14,6 +14,7 @@ use App\Models\Service;
 use App\Services\FreeImageService;
 use App\Services\GeminiService;
 use App\Services\HtmlSanitizer;
+use App\Services\ImageWatermarkService;
 use App\Services\ProductBulkService;
 use App\Services\RssFeedService;
 use Illuminate\Support\Facades\Artisan;
@@ -239,6 +240,7 @@ class AdminController extends Controller
 
         if ($request->hasFile('image_file')) {
             $path = $request->file('image_file')->store('products', 'public');
+            app(ImageWatermarkService::class)->applyToPublicDiskPath($path);
             $validated['image'] = '/storage/' . $path;
         }
 
@@ -292,6 +294,7 @@ class AdminController extends Controller
 
         if ($request->hasFile('image_file')) {
             $path = $request->file('image_file')->store('products', 'public');
+            app(ImageWatermarkService::class)->applyToPublicDiskPath($path);
             $validated['image'] = '/storage/' . $path;
         }
 
@@ -536,6 +539,7 @@ class AdminController extends Controller
 
         if ($request->hasFile('image_file')) {
             $path = $request->file('image_file')->store('blog', 'public');
+            app(ImageWatermarkService::class)->applyToPublicDiskPath($path);
             $validated['featured_image'] = '/storage/' . $path;
         }
 
@@ -583,6 +587,7 @@ class AdminController extends Controller
 
         if ($request->hasFile('image_file')) {
             $path = $request->file('image_file')->store('blog', 'public');
+            app(ImageWatermarkService::class)->applyToPublicDiskPath($path);
             $validated['featured_image'] = '/storage/' . $path;
         }
 
@@ -1016,6 +1021,7 @@ class AdminController extends Controller
             'settings' => [
                 'currency' => Setting::get('currency', 'KES'),
                 'logo_url' => Setting::get('logo_url', '/images/logo.png'),
+                'watermark_enabled' => filter_var(Setting::get('watermark_enabled', false), FILTER_VALIDATE_BOOLEAN),
                 'gemini_api_key' => Setting::get('gemini_api_key', config('services.gemini.key', '')),
                 'gemini_tier' => Setting::get('gemini_tier', 'free'),
                 'gemini_model' => Setting::get('gemini_model', 'gemini-2.0-flash'),
@@ -1050,6 +1056,7 @@ class AdminController extends Controller
             'currency' => 'nullable|string|max:10',
             'logo_file' => 'nullable|image|max:4096',
             'reset_logo' => 'nullable|boolean',
+            'watermark_enabled' => 'nullable|boolean',
             'gemini_api_key' => 'nullable|string|max:255',
             'gemini_tier' => 'nullable|string|in:free,pro',
             'gemini_model' => 'nullable|string|max:100',
@@ -1145,6 +1152,10 @@ class AdminController extends Controller
 
         if (!empty($validated['blog_auto_expertise'])) {
             Setting::set('blog_auto_expertise', $validated['blog_auto_expertise']);
+        }
+
+        if ($request->has('watermark_enabled')) {
+            Setting::set('watermark_enabled', $request->boolean('watermark_enabled') ? '1' : '0', 'boolean');
         }
 
         activity('settings')

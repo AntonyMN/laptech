@@ -462,6 +462,7 @@ Return a JSON object strictly matching this schema:
         $generatedBytes = $this->callProImageGeneration($prompt, '1:1');
         if ($generatedBytes) {
             File::put($destinationPath, $generatedBytes);
+            app(ImageWatermarkService::class)->applyToFile($destinationPath);
             return $publicUrl;
         }
 
@@ -491,6 +492,7 @@ Return a JSON object strictly matching this schema:
         if ($bytes) {
             $path = 'blog/ai_' . Str::slug(Str::limit($title, 45, '')) . '_' . Str::random(6) . '.jpg';
             Storage::disk('public')->put($path, $bytes);
+            app(ImageWatermarkService::class)->applyToPublicDiskPath($path);
             return '/storage/' . $path;
         }
 

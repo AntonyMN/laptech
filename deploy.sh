@@ -44,8 +44,13 @@ echo "=== Deploying Laptech -> $SERVER_USER@$SERVER_HOST:$DEPLOY_PATH ==="
 echo ">>> Taking a safety backup BEFORE deploying (protects live data)..."
 [ -x ./backup-laptech.sh ] && ./backup-laptech.sh || echo "  (backup-laptech.sh not run — continuing)"
 
-echo "1. Building frontend assets locally..."
+echo '1. Building frontend assets locally (with production Reverb/App env)...'
 npm install --no-audit --no-fund
+APP_URL="https://laptech.co.ke" \
+VITE_APP_NAME="Laptech Solutions" \
+VITE_REVERB_HOST="laptech.co.ke" \
+VITE_REVERB_PORT="443" \
+VITE_REVERB_SCHEME="https" \
 npm run build
 
 echo "2. Syncing code (excludes ALL .env* — server .env is source of truth)..."

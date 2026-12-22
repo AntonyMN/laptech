@@ -79,6 +79,7 @@ const submit = () => {
 const listenForAiTask = (taskId, onComplete, onError) => {
     cleanupAi();
 
+    window.ensureEcho?.();
     if (window.Echo) {
         try {
             echoChannel = window.Echo.channel(`ai-tasks.${taskId}`);

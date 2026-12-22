@@ -171,6 +171,7 @@ class FreeImageService
             }
 
             File::put($dir . '/' . $filename, $resp->body());
+            app(ImageWatermarkService::class)->applyToFile($dir . '/' . $filename);
 
             return '/' . trim($publicSubdir, '/') . '/' . $filename;
         } catch (\Throwable $e) {
@@ -202,6 +203,7 @@ class FreeImageService
 
             $path = trim($diskDir, '/') . '/' . Str::slug($slugPrefix ?: 'post') . '_' . Str::random(6) . '.' . $ext;
             Storage::disk('public')->put($path, $resp->body());
+            app(ImageWatermarkService::class)->applyToPublicDiskPath($path);
 
             return '/storage/' . $path;
         } catch (\Throwable $e) {

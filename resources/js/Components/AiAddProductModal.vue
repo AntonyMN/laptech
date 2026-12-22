@@ -154,6 +154,7 @@ const startGeneration = async () => {
 };
 
 const listenForTaskUpdates = (id) => {
+    window.ensureEcho?.();
     if (window.Echo) {
         try {
             echoChannel = window.Echo.channel(`ai-tasks.${id}`);

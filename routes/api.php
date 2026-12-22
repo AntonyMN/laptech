@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\Route;
 
 $apiRoutes = function () {
     // Admin Login (No registration, only admin access)
-    Route::post('/login', [AuthController::class, 'login']);
+    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
 
     // Protected Admin Routes
     Route::middleware('auth:sanctum')->group(function () {

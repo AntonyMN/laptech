@@ -27,6 +27,9 @@
         @endif
         <meta name="author" content="Laptech Solutions">
         <meta inertia="robots" name="robots" content="{{ $seo['robots'] ?? 'index, follow' }}">
+        @if (auth()->check())
+        <meta name="reverb-enabled" content="1">
+        @endif
         <meta name="theme-color" content="#1A1A1A">
         <link inertia="canonical" rel="canonical" href="{{ $seo['canonical'] }}">
 

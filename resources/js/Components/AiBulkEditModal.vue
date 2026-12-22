@@ -80,6 +80,7 @@ const startBulkEdit = async () => {
 
 const listenForTaskUpdates = (id) => {
     // 1. Echo WebSocket
+    window.ensureEcho?.();
     if (window.Echo) {
         try {
             echoChannel = window.Echo.channel(`ai-tasks.${id}`);
