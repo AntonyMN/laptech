@@ -48,23 +48,10 @@ class HandleInertiaRequests extends Middleware
                 ->get(['id', 'name', 'slug']),
             'canLogin' => \Illuminate\Support\Facades\Route::has('login'),
             'canRegister' => \Illuminate\Support\Facades\Route::has('register'),
-            'ziggy' => function () use ($request): array {
-                $ziggy = (new Ziggy)->toArray();
-
-                // Hide internal admin endpoint map from unauthenticated / non-admin payloads
-                if (! $request->user()?->is_admin && isset($ziggy['routes']) && is_array($ziggy['routes'])) {
-                    $ziggy['routes'] = array_filter(
-                        $ziggy['routes'],
-                        fn ($name) => ! str_starts_with((string) $name, 'admin.') && ! str_starts_with((string) $name, 'sanctum.'),
-                        ARRAY_FILTER_USE_KEY
-                    );
-                }
-
-                return [
-                    ...$ziggy,
-                    'location' => $request->url(),
-                ];
-            },
+            'ziggy' => fn () => [
+                ...(new Ziggy($request->user()?->is_admin ? null : 'public'))->toArray(),
+                'location' => $request->url(),
+            ],
             'flash' => [
                 'success' => $request->session()->get('success'),
                 'error' => $request->session()->get('error'),

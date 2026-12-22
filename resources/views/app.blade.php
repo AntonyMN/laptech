@@ -64,7 +64,11 @@
         @endforeach
 
         <!-- Scripts -->
-        @routes
+        @if (auth()->user()?->is_admin)
+            @routes
+        @else
+            @routes('public')
+        @endif
         @vite(['resources/js/app.js', "resources/js/Pages/{$page['component']}.vue"])
         @inertiaHead
     </head>

@@ -25,6 +25,7 @@ class SiteHardeningTest extends TestCase
         $guestRes = $this->get('/');
         $guestRes->assertOk();
         $guestRes->assertDontSee('<meta name="reverb-enabled" content="1">', false);
+        $guestRes->assertDontSee('admin.settings.index', false);
 
         $guestRes->assertInertia(function ($page) {
             $routes = $page->toArray()['props']['ziggy']['routes'] ?? [];
