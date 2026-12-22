@@ -32,7 +32,7 @@ onMounted(initTheme);
                     <span class="hidden lg:block font-bold">Services</span>
                 </Link>
 
-                <Link v-if="$page.props.auth.user.is_admin" :href="route('admin.dashboard')" class="flex items-center gap-4 px-4 py-3 rounded-xl text-red hover:bg-red/10 transition">
+                <Link v-if="$page.props.auth?.user?.is_admin" :href="route('admin.dashboard')" class="flex items-center gap-4 px-4 py-3 rounded-xl text-red hover:bg-red/10 transition">
                     <i class="fas fa-user-shield w-6 text-center text-lg"></i>
                     <span class="hidden lg:block font-bold">Admin</span>
                 </Link>
@@ -64,7 +64,7 @@ onMounted(initTheme);
                         <i class="fas" :class="isDark ? 'fa-sun' : 'fa-moon'"></i>
                     </button>
                     <div class="flex flex-col items-end hidden sm:flex">
-                        <span class="text-sm font-bold">{{ $page.props.auth.user.name }}</span>
+                        <span class="text-sm font-bold">{{ $page.props.auth?.user?.name }}</span>
                         <span class="text-[10px] text-red font-bold uppercase tracking-widest">Active</span>
                     </div>
                     <div class="w-10 h-10 bg-red/10 rounded-xl flex items-center justify-center border border-red/20">

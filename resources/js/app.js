@@ -1,13 +1,11 @@
 import '../css/app.css';
 import './bootstrap';
 
-import { createInertiaApp } from '@inertiajs/vue3';
+import { createInertiaApp, router } from '@inertiajs/vue3';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createApp, h } from 'vue';
 import { createPinia } from 'pinia';
-
-import { ZiggyVue } from 'ziggy-js';
-
+import { route as ziggyRoute } from 'ziggy-js';
 
 import toastr from 'toastr';
 import Swal from 'sweetalert2';
@@ -37,11 +35,43 @@ createInertiaApp({
         ),
     setup({ el, App, props, plugin }) {
         const pinia = createPinia();
+
+        const ziggyConfig = {
+            ...(props.initialPage?.props?.ziggy || {}),
+        };
+        if (ziggyConfig.location) {
+            ziggyConfig.location = new URL(ziggyConfig.location);
+        }
+
+        const syncZiggyFromPage = (pageZiggy) => {
+            if (!pageZiggy || !pageZiggy.routes) return;
+            Object.assign(ziggyConfig, pageZiggy);
+            if (pageZiggy.location) {
+                ziggyConfig.location = new URL(pageZiggy.location);
+            }
+        };
+
+        router.on('navigate', (event) => syncZiggyFromPage(event.detail?.page?.props?.ziggy));
+        router.on('success', (event) => syncZiggyFromPage(event.detail?.page?.props?.ziggy));
+
         const app = createApp({ render: () => h(App, props) })
             .use(plugin)
-            .use(pinia)
-            .use(ZiggyVue);
+            .use(pinia);
 
+        // Read live $page.props.ziggy so login/logout SPA transitions immediately update available routes
+        const liveRoute = (name, params, absolute, config) => {
+            const activeZiggy = app.config.globalProperties.$page?.props?.ziggy;
+            if (!config && activeZiggy) {
+                syncZiggyFromPage(activeZiggy);
+            }
+            return ziggyRoute(name, params, absolute, config || ziggyConfig);
+        };
+
+        app.config.globalProperties.route = liveRoute;
+        app.provide('route', liveRoute);
+        if (typeof window !== 'undefined') {
+            window.route = liveRoute;
+        }
 
         // Make toastr, Swal and $currency available in Vue components
         app.config.globalProperties.$toastr = toastr;
@@ -54,4 +84,3 @@ createInertiaApp({
         color: '#008080',
     },
 });
-
