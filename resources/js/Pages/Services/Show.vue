@@ -3,6 +3,7 @@ import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import Navbar from '../../Components/Navbar.vue';
 import Footer from '../../Components/Footer.vue';
+import SocialShareBar from '../../Components/SocialShareBar.vue';
 
 const page = usePage();
 
@@ -103,6 +104,15 @@ const submitQuote = () => {
                                 <p class="text-sm text-muted">{{ feature.description }}</p>
                             </div>
                         </div>
+                    </div>
+
+                    <div class="pt-4 border-t border-line">
+                        <SocialShareBar
+                            :url="seo.url"
+                            :title="service.name"
+                            :description="seo.description"
+                            label="Share service"
+                        />
                     </div>
                 </div>
 

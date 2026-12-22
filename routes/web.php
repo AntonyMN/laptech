@@ -177,6 +177,7 @@ Route::middleware(['auth'])->group(function () {
 Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('/dashboard', [AdminController::class, 'dashboard'])->name('dashboard');
     Route::get('/analytics', [AdminController::class, 'analytics'])->name('analytics.index');
+    Route::get('/mobile-app/download', [AdminController::class, 'downloadMobileApp'])->name('mobile-app.download');
 
     // Products
     Route::middleware('can:manage products')->group(function () {

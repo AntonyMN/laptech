@@ -6,6 +6,7 @@ import { useCartStore } from '../../Stores/cart';
 import Navbar from '../../Components/Navbar.vue';
 import Footer from '../../Components/Footer.vue';
 import ProductCard from '../../Components/ProductCard.vue';
+import SocialShareBar from '../../Components/SocialShareBar.vue';
 
 
 const cart = useCartStore();
@@ -188,6 +189,15 @@ const getStatusClasses = (status) => {
                         <div class="flex items-center gap-2"><i class="fas fa-truck text-red"></i> Nationwide Delivery</div>
                         <div class="flex items-center gap-2"><i class="fas fa-shield-alt text-red"></i> Genuine Warranty</div>
                         <div class="flex items-center gap-2"><i class="fas fa-undo text-red"></i> 7-Day Returns</div>
+                    </div>
+
+                    <div class="pt-4 border-t border-line">
+                        <SocialShareBar
+                            :url="seo.url"
+                            :title="product.name"
+                            :description="seo.description"
+                            label="Share product"
+                        />
                     </div>
                 </div>
             </div>

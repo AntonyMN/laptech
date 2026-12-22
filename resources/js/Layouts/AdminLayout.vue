@@ -198,6 +198,13 @@ const navItemClass = (active) => active
             </div>
 
             <div class="pt-3 border-t border-line space-y-1">
+                <a
+                    :href="route('admin.mobile-app.download')"
+                    class="w-full flex items-center gap-3 px-3.5 py-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 rounded-xl transition"
+                >
+                    <i class="fab fa-android w-4 text-center text-sm"></i>
+                    <span>Download Admin APK</span>
+                </a>
                 <Link
                     :href="route('dashboard')"
                     class="w-full flex items-center gap-3 px-3.5 py-2 text-xs font-semibold text-muted hover:text-ink hover:bg-surface-muted rounded-xl transition"

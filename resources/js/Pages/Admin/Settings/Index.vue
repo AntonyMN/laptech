@@ -48,6 +48,10 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
+    mobileApp: {
+        type: Object,
+        default: () => ({}),
+    },
 });
 
 const contentModels = ref(
@@ -376,6 +380,35 @@ const saveSettings = () => {
                         </div>
                     </div>
                 </div>
+            </section>
+
+            <!-- 2b. Admin Mobile App (Android APK) -->
+            <section v-show="activeTab === 'general'" class="bg-charcoal-light border border-white/5 rounded-[2.5rem] p-8 md:p-10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
+                <div class="flex items-start gap-4">
+                    <span class="w-12 h-12 rounded-2xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center shrink-0">
+                        <i class="fab fa-android text-2xl"></i>
+                    </span>
+                    <div>
+                        <h3 class="text-xl font-bold">Laptech Admin Android App</h3>
+                        <p class="text-sm text-white/40 mt-1">
+                            Install the Flutter admin app on Android to receive daily HITL blog notifications, manage products, and view orders.
+                        </p>
+                        <div class="mt-2 text-xs text-white/50 font-mono">
+                            <span v-if="mobileApp.available">
+                                Package: {{ mobileApp.filename }} · {{ mobileApp.size_mb }} MB · Updated {{ mobileApp.updated_at }}
+                            </span>
+                            <span v-else>Direct APK download endpoint: /admin/mobile-app/download</span>
+                        </div>
+                    </div>
+                </div>
+
+                <a
+                    :href="route('admin.mobile-app.download')"
+                    class="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition shadow-lg shrink-0"
+                >
+                    <i class="fas fa-download"></i>
+                    <span>Download APK</span>
+                </a>
             </section>
 
             <!-- 3. Google Gemini AI Integration -->

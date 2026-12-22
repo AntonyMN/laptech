@@ -242,4 +242,23 @@ class AdminNavigationAndAnalyticsTest extends TestCase
                 ->where('filters.search', 'Firewall')
             );
     }
+
+    public function test_admin_can_download_mobile_apk_and_see_mobile_app_metadata(): void
+    {
+        $this->get(route('admin.mobile-app.download'))->assertRedirect(route('login'));
+
+        $this->actingAs($this->admin)
+            ->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('mobileApp.filename', 'laptech-admin.apk')
+                ->where('mobileApp.available', is_file(public_path('downloads/laptech-admin.apk')))
+            );
+
+        if (is_file(public_path('downloads/laptech-admin.apk'))) {
+            $res = $this->actingAs($this->admin)->get(route('admin.mobile-app.download'));
+            $res->assertOk();
+            $this->assertStringContainsString('laptech-admin.apk', (string) $res->headers->get('content-disposition'));
+        }
+    }
 }

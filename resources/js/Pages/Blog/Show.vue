@@ -1,8 +1,9 @@
 <script setup>
 import { Head, Link, usePage } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 import Navbar from '@/Components/Navbar.vue';
 import Footer from '@/Components/Footer.vue';
+import SocialShareBar from '@/Components/SocialShareBar.vue';
 
 const page = usePage();
 
@@ -26,8 +27,6 @@ const props = defineProps({
     },
     seo: Object,
 });
-
-const copied = ref(false);
 
 const seo = computed(() => {
     if (props.seo) {
@@ -74,19 +73,6 @@ const formatDate = (item, monthFormat = 'long') => {
         day: 'numeric',
         year: 'numeric',
     });
-};
-
-const copyShareLink = async () => {
-    if (typeof window === 'undefined' || !navigator?.clipboard) return;
-    try {
-        await navigator.clipboard.writeText(window.location.href);
-        copied.value = true;
-        setTimeout(() => {
-            copied.value = false;
-        }, 2000);
-    } catch {
-        // Ignore clipboard errors on unsupported origins
-    }
 };
 </script>
 
@@ -185,14 +171,12 @@ const copyShareLink = async () => {
                                 </Link>
                             </div>
 
-                            <button
-                                type="button"
-                                @click="copyShareLink"
-                                class="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-line text-xs font-bold text-muted hover:text-ink hover:border-red/40 transition"
-                            >
-                                <i class="fas" :class="copied ? 'fa-check text-emerald-500' : 'fa-link'"></i>
-                                {{ copied ? 'Link Copied' : 'Share Article' }}
-                            </button>
+                            <SocialShareBar
+                                :url="seo.url"
+                                :title="post.title"
+                                :description="seo.description"
+                                label="Share"
+                            />
                         </div>
                     </div>
                 </article>

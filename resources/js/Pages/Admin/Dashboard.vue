@@ -11,6 +11,10 @@ const props = defineProps({
         type: Object,
         default: () => ({}),
     },
+    mobileApp: {
+        type: Object,
+        default: () => ({}),
+    },
 });
 </script>
 
@@ -128,6 +132,28 @@ const props = defineProps({
                         </div>
                         <div v-if="!analytics.top_referrers || analytics.top_referrers.length === 0" class="text-xs text-white/30">No referrers recorded yet.</div>
                     </div>
+                </div>
+
+                <!-- Admin Android APK quick banner -->
+                <div class="mt-5 pt-5 border-t border-white/10 flex flex-wrap items-center justify-between gap-4">
+                    <div class="flex items-center gap-3">
+                        <span class="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center shrink-0">
+                            <i class="fab fa-android text-lg"></i>
+                        </span>
+                        <div>
+                            <div class="text-sm font-bold">Laptech Admin Android App</div>
+                            <div class="text-xs text-white/45">
+                                {{ mobileApp.available ? `${mobileApp.filename} · ${mobileApp.size_mb} MB` : 'Direct APK package' }}
+                            </div>
+                        </div>
+                    </div>
+                    <a
+                        :href="route('admin.mobile-app.download')"
+                        class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition shadow-sm"
+                    >
+                        <i class="fas fa-download"></i>
+                        Download APK
+                    </a>
                 </div>
             </section>
         </div>

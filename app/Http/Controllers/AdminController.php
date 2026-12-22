@@ -70,7 +70,33 @@ class AdminController extends Controller
                 'top_pages' => $topPages,
                 'top_referrers' => $topReferrers,
             ],
+            'mobileApp' => $this->mobileAppMeta(),
         ]);
+    }
+
+    public function downloadMobileApp()
+    {
+        $path = public_path('downloads/laptech-admin.apk');
+        if (! is_file($path)) {
+            return back()->with('error', 'Android APK package is not available yet.');
+        }
+
+        return response()->download($path, 'laptech-admin.apk', [
+            'Content-Type' => 'application/vnd.android.package-archive',
+        ]);
+    }
+
+    protected function mobileAppMeta(): array
+    {
+        $path = public_path('downloads/laptech-admin.apk');
+        $exists = is_file($path);
+
+        return [
+            'available' => $exists,
+            'filename' => 'laptech-admin.apk',
+            'size_mb' => $exists ? round(filesize($path) / 1048576, 1) : null,
+            'updated_at' => $exists ? Carbon::createFromTimestamp(filemtime($path))->toDateTimeString() : null,
+        ];
     }
 
     // Analytics & Page Views
@@ -1440,6 +1466,7 @@ class AdminController extends Controller
             'defaultRssFeeds' => RssFeedService::getDefaultFeeds(),
             'gemini_content_models' => $cachedModels['content_models'] ?? [],
             'gemini_image_models' => $cachedModels['image_models'] ?? [],
+            'mobileApp' => $this->mobileAppMeta(),
         ]);
     }
 
