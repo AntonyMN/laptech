@@ -15,6 +15,9 @@ const props = defineProps({
 });
 
 const contentMode = ref('wysiwyg'); // 'wysiwyg' | 'html' | 'preview'
+const refetchingImage = ref(false);
+const regeneratingContent = ref(false);
+const imageRefetchQuery = ref(props.post?.generation_meta?.image_query || '');
 const nowMs = ref(Date.now());
 let timer = null;
 onMounted(() => { timer = setInterval(() => { nowMs.value = Date.now(); }, 1000); });
@@ -48,6 +51,46 @@ const publishNow = async () => {
         router.reload({ only: ['post'] });
     } catch (e) {
         window.toastr?.error('Could not publish article.');
+    }
+};
+
+const refetchFeaturedImage = async () => {
+    refetchingImage.value = true;
+    try {
+        const res = await window.axios.post(route('admin.blog-posts.generate-image'), {
+            title: form.title || props.post.title,
+            query: imageRefetchQuery.value || form.title || props.post.title,
+            mode: 'auto',
+            refetch: true,
+        });
+        if (res.data?.featured_image) {
+            onImageResolved(res.data.featured_image);
+            window.toastr?.success('Loaded a fresh featured image. Click Update Article to save.');
+        }
+    } catch (e) {
+        window.toastr?.error(e.response?.data?.message || 'Could not fetch another image.');
+    } finally {
+        refetchingImage.value = false;
+    }
+};
+
+const regenerateContentQuick = async () => {
+    regeneratingContent.value = true;
+    try {
+        const res = await window.axios.post(route('admin.blog-posts.regenerate-content', props.post.id), {
+            guidance: '',
+        });
+        if (res.data?.post) {
+            form.title = res.data.post.title || form.title;
+            form.excerpt = res.data.post.excerpt || form.excerpt;
+            form.content = res.data.post.content || form.content;
+            contentMode.value = 'preview';
+            window.toastr?.success('Article content regenerated!');
+        }
+    } catch (e) {
+        window.toastr?.error(e.response?.data?.message || 'Failed to regenerate content.');
+    } finally {
+        regeneratingContent.value = false;
     }
 };
 
@@ -170,22 +213,33 @@ const submit = () => {
                         <div class="space-y-2">
                             <div class="flex flex-wrap items-center justify-between gap-2">
                                 <label class="text-xs font-bold uppercase tracking-widest text-white/30">Content</label>
-                                <div class="flex items-center gap-1 bg-charcoal border border-white/10 rounded-xl p-1 text-xs">
-                                    <button type="button" @click="contentMode = 'wysiwyg'" :class="contentMode === 'wysiwyg' ? 'bg-red text-white' : 'text-white/50 hover:text-white'" class="px-3 py-1 rounded-lg font-bold transition">
-                                        Editor
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <button
+                                        type="button"
+                                        @click="regenerateContentQuick"
+                                        :disabled="regeneratingContent"
+                                        class="px-3 py-1.5 rounded-xl bg-red/15 hover:bg-red/25 border border-red/30 text-red-light text-xs font-bold transition disabled:opacity-40 flex items-center gap-1.5"
+                                    >
+                                        <i :class="regeneratingContent ? 'fas fa-spinner fa-spin' : 'fas fa-wand-magic-sparkles'"></i>
+                                        {{ regeneratingContent ? 'Regenerating...' : 'Regenerate Content' }}
                                     </button>
-                                    <button type="button" @click="contentMode = 'preview'" :class="contentMode === 'preview' ? 'bg-red text-white' : 'text-white/50 hover:text-white'" class="px-3 py-1 rounded-lg font-bold transition">
-                                        Read View
-                                    </button>
-                                    <button type="button" @click="contentMode = 'html'" :class="contentMode === 'html' ? 'bg-red text-white' : 'text-white/50 hover:text-white'" class="px-3 py-1 rounded-lg font-bold transition">
-                                        HTML Source
-                                    </button>
+                                    <div class="flex items-center gap-1 bg-charcoal border border-white/10 rounded-xl p-1 text-xs">
+                                        <button type="button" @click="contentMode = 'wysiwyg'" :class="contentMode === 'wysiwyg' ? 'bg-red text-white' : 'text-white/50 hover:text-white'" class="px-3 py-1 rounded-lg font-bold transition">
+                                            Editor
+                                        </button>
+                                        <button type="button" @click="contentMode = 'preview'" :class="contentMode === 'preview' ? 'bg-red text-white' : 'text-white/50 hover:text-white'" class="px-3 py-1 rounded-lg font-bold transition">
+                                            Read View
+                                        </button>
+                                        <button type="button" @click="contentMode = 'html'" :class="contentMode === 'html' ? 'bg-red text-white' : 'text-white/50 hover:text-white'" class="px-3 py-1 rounded-lg font-bold transition">
+                                            HTML Source
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
                             <QuillEditor v-if="contentMode === 'wysiwyg'" v-model="form.content" />
                             <div
                                 v-else-if="contentMode === 'preview'"
-                                class="bg-charcoal border border-white/10 rounded-2xl p-6 min-h-[280px] text-white/85 leading-relaxed space-y-3"
+                                class="laptech-prose laptech-prose-dark bg-charcoal border border-white/10 rounded-2xl p-6 min-h-[280px]"
                                 v-html="form.content"
                             ></div>
                             <textarea
@@ -225,6 +279,23 @@ const submit = () => {
                                 placeholder="/storage/blog/... or https://..."
                                 class="w-full bg-charcoal border border-white/5 rounded-xl px-3 py-2 text-xs text-white/70 focus:border-red focus:ring-0"
                             />
+                            <div class="pt-2 space-y-2">
+                                <input
+                                    v-model="imageRefetchQuery"
+                                    type="text"
+                                    placeholder="Optional search query for new image..."
+                                    class="w-full bg-charcoal border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:border-sky-400 focus:ring-0"
+                                />
+                                <button
+                                    type="button"
+                                    @click="refetchFeaturedImage"
+                                    :disabled="refetchingImage"
+                                    class="w-full py-2.5 bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/30 text-sky-300 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 disabled:opacity-40"
+                                >
+                                    <i :class="refetchingImage ? 'fas fa-spinner fa-spin' : 'fas fa-sync-alt'"></i>
+                                    {{ refetchingImage ? 'Fetching New Image...' : 'Refetch Another Image' }}
+                                </button>
+                            </div>
                         </div>
 
                         <div class="flex items-center justify-between p-4 bg-white/5 rounded-2xl">

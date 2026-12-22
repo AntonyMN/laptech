@@ -262,6 +262,8 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
         Route::post('/blog-posts/run-daily', [AdminController::class, 'runDailyBlogNow'])->name('blog-posts.run-daily');
         Route::post('/blog-posts/{post}/cancel-countdown', [AdminController::class, 'cancelBlogAutoPublish'])->name('blog-posts.cancel-countdown');
         Route::post('/blog-posts/{post}/publish-now', [AdminController::class, 'publishBlogPostNow'])->name('blog-posts.publish-now');
+        Route::post('/blog-posts/{post}/regenerate-content', [AdminController::class, 'regenerateBlogPostContent'])->name('blog-posts.regenerate-content');
+        Route::post('/blog-posts/{post}/refetch-image', [AdminController::class, 'refetchBlogPostImage'])->name('blog-posts.refetch-image');
         Route::get('/blog-posts/{post}/edit', [AdminController::class, 'editBlogPost'])->name('blog-posts.edit');
         Route::post('/blog-posts/{post}', [AdminController::class, 'updateBlogPost'])->name('blog-posts.update'); // Using POST for file upload with _method PATCH
         Route::delete('/blog-posts/{post}', [AdminController::class, 'deleteBlogPost'])->name('blog-posts.delete');

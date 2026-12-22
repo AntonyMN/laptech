@@ -481,15 +481,16 @@ Return a JSON object strictly matching this schema:
     /**
      * Resolve featured image for a blog post honoring Free Tier (Unsplash) vs Pro Tier (AI Imagen).
      */
-    public function resolveBlogFeaturedImage(string $title, ?string $imageQuery = null, string $mode = 'auto'): ?string
+    public function resolveBlogFeaturedImage(string $title, ?string $imageQuery = null, string $mode = 'auto', bool $refetch = false): ?string
     {
         $query = $imageQuery ?: $title;
 
         if (! $this->isProTier() || $mode === 'lookup' || $mode === 'unsplash') {
-            return $this->freeImages->searchAndSaveBlogImage($query, $title);
+            return $this->freeImages->searchAndSaveBlogImage($query, $title, $refetch);
         }
 
-        $prompt = "Modern high-resolution editorial header photograph representing: {$query}. Sleek enterprise technology, crisp lighting, magazine quality, no overlaid text or watermarks.";
+        $variation = $refetch ? ' Fresh editorial angle, distinct framing and ambient lighting.' : '';
+        $prompt = "Modern high-resolution editorial header photograph representing: {$query}. Sleek enterprise technology, crisp lighting, magazine quality, no overlaid text or watermarks.{$variation}";
         $bytes = $this->callProImageGeneration($prompt, '16:9');
 
         if ($bytes) {
@@ -499,7 +500,7 @@ Return a JSON object strictly matching this schema:
             return '/storage/' . $path;
         }
 
-        return $this->freeImages->searchAndSaveBlogImage($query, $title);
+        return $this->freeImages->searchAndSaveBlogImage($query, $title, $refetch);
     }
 
     /**

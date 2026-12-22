@@ -12,6 +12,10 @@ const props = defineProps({
 const form = useForm({});
 const runningDaily = ref(false);
 const readingPost = ref(null);
+const refetchingImageId = ref(null);
+const regeneratingContentId = ref(null);
+const imageSearchHint = ref('');
+const contentGuidance = ref('');
 const nowMs = ref(Date.now());
 let tickTimer = null;
 
@@ -25,6 +29,12 @@ onUnmounted(() => {
     clearInterval(tickTimer);
 });
 
+const openReader = (post) => {
+    readingPost.value = post;
+    imageSearchHint.value = post?.generation_meta?.image_query || '';
+    contentGuidance.value = '';
+};
+
 const remainingSeconds = (post) => {
     if (!post?.auto_publish_at || post.is_published || post.auto_publish_cancelled) {
         return 0;
@@ -37,6 +47,42 @@ const formatCountdown = (seconds) => {
     const mins = Math.floor(seconds / 60);
     const secs = seconds % 60;
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+};
+
+const refetchPostImage = async (post, customQuery = '') => {
+    refetchingImageId.value = post.id;
+    try {
+        const res = await window.axios.post(route('admin.blog-posts.refetch-image', post.id), {
+            query: customQuery || null,
+        });
+        if (res.data?.post && readingPost.value?.id === post.id) {
+            readingPost.value = res.data.post;
+        }
+        window.toastr?.success(res.data?.message || 'Fetched a new featured image.');
+        router.reload({ only: ['posts'] });
+    } catch (e) {
+        window.toastr?.error(e.response?.data?.message || 'Could not fetch a replacement image.');
+    } finally {
+        refetchingImageId.value = null;
+    }
+};
+
+const regeneratePostContent = async (post, guidance = '') => {
+    regeneratingContentId.value = post.id;
+    try {
+        const res = await window.axios.post(route('admin.blog-posts.regenerate-content', post.id), {
+            guidance: guidance || null,
+        });
+        if (res.data?.post && readingPost.value?.id === post.id) {
+            readingPost.value = res.data.post;
+        }
+        window.toastr?.success(res.data?.message || 'Article content regenerated.');
+        router.reload({ only: ['posts'] });
+    } catch (e) {
+        window.toastr?.error(e.response?.data?.message || 'Failed to regenerate article content.');
+    } finally {
+        regeneratingContentId.value = null;
+    }
 };
 
 const stopCountdown = async (post) => {
@@ -135,7 +181,7 @@ const runAutoBlogNow = async () => {
             <div v-for="post in posts" :key="post.id" class="bg-charcoal-light border border-white/5 rounded-[2.5rem] p-6 flex flex-col md:flex-row gap-8 items-center group hover:border-red/30 transition">
                 <button
                     type="button"
-                    @click="readingPost = post"
+                    @click="openReader(post)"
                     class="w-full md:w-48 h-32 rounded-2xl overflow-hidden shrink-0 bg-charcoal relative text-left cursor-pointer"
                     title="Read full article"
                 >
@@ -150,6 +196,13 @@ const runAutoBlogNow = async () => {
                     >
                         Draft
                     </span>
+                    <div
+                        v-if="refetchingImageId === post.id"
+                        class="absolute inset-0 bg-black/75 flex flex-col items-center justify-center gap-1.5 text-[11px] font-bold text-white"
+                    >
+                        <i class="fas fa-spinner fa-spin text-sky-400 text-base"></i>
+                        <span>Fetching Image...</span>
+                    </div>
                 </button>
 
                 <div class="flex-1 min-w-0">
@@ -178,7 +231,7 @@ const runAutoBlogNow = async () => {
                         </span>
                     </div>
                     <h3
-                        @click="readingPost = post"
+                        @click="openReader(post)"
                         class="text-2xl font-bold mb-2 cursor-pointer hover:text-red transition"
                     >
                         {{ post.title }}
@@ -188,10 +241,28 @@ const runAutoBlogNow = async () => {
                     <div class="mt-3 flex flex-wrap gap-2">
                         <button
                             type="button"
-                            @click="readingPost = post"
+                            @click="openReader(post)"
                             class="px-3.5 py-1.5 bg-white/5 hover:bg-white/10 border border-white/10 text-white/80 rounded-xl text-[11px] font-bold transition"
                         >
                             <i class="fas fa-book-open mr-1.5 text-red"></i>Read Content
+                        </button>
+                        <button
+                            type="button"
+                            @click="refetchPostImage(post)"
+                            :disabled="refetchingImageId === post.id"
+                            class="px-3.5 py-1.5 bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/25 text-sky-300 rounded-xl text-[11px] font-bold transition disabled:opacity-40"
+                        >
+                            <i :class="refetchingImageId === post.id ? 'fas fa-spinner fa-spin mr-1.5' : 'fas fa-sync-alt mr-1.5'"></i>
+                            Refetch Image
+                        </button>
+                        <button
+                            type="button"
+                            @click="regeneratePostContent(post)"
+                            :disabled="regeneratingContentId === post.id"
+                            class="px-3.5 py-1.5 bg-red/10 hover:bg-red/20 border border-red/25 text-red-light rounded-xl text-[11px] font-bold transition disabled:opacity-40"
+                        >
+                            <i :class="regeneratingContentId === post.id ? 'fas fa-spinner fa-spin mr-1.5' : 'fas fa-wand-magic-sparkles mr-1.5'"></i>
+                            {{ regeneratingContentId === post.id ? 'Regenerating...' : 'Regenerate Content' }}
                         </button>
                         <button
                             v-if="post.auto_publish_at && !post.is_published && !post.auto_publish_cancelled"
@@ -213,7 +284,7 @@ const runAutoBlogNow = async () => {
                 </div>
 
                 <div class="flex gap-2 shrink-0">
-                    <button @click="readingPost = post" title="Read Article" class="w-12 h-12 bg-white/5 hover:bg-white/10 rounded-2xl flex items-center justify-center transition">
+                    <button @click="openReader(post)" title="Read Article" class="w-12 h-12 bg-white/5 hover:bg-white/10 rounded-2xl flex items-center justify-center transition">
                         <i class="fas fa-eye"></i>
                     </button>
                     <Link :href="route('admin.blog-posts.edit', post.id)" title="Edit Article" class="w-12 h-12 bg-white/5 hover:bg-red rounded-2xl flex items-center justify-center transition">
@@ -266,18 +337,67 @@ const runAutoBlogNow = async () => {
                     </div>
 
                     <div class="p-8 overflow-y-auto flex-1 space-y-6">
-                        <img
-                            v-if="readingPost.featured_image"
-                            :src="readingPost.featured_image"
-                            :alt="readingPost.title"
-                            class="w-full max-h-80 object-cover rounded-2xl border border-white/10"
-                        />
+                        <!-- Image Preview + Quick Refetch Bar -->
+                        <div class="space-y-3">
+                            <div class="relative rounded-2xl overflow-hidden border border-white/10 bg-charcoal">
+                                <img
+                                    v-if="readingPost.featured_image"
+                                    :src="readingPost.featured_image"
+                                    :alt="readingPost.title"
+                                    class="w-full max-h-80 object-cover"
+                                />
+                                <div v-else class="h-44 flex items-center justify-center text-white/25 text-xs">
+                                    No featured image yet
+                                </div>
+                                <div v-if="refetchingImageId === readingPost.id" class="absolute inset-0 bg-black/75 flex items-center justify-center gap-2 text-sm font-bold">
+                                    <i class="fas fa-spinner fa-spin text-sky-400"></i>
+                                    Fetching new replacement photo...
+                                </div>
+                            </div>
+
+                            <div class="flex flex-wrap items-center gap-2 bg-charcoal border border-white/10 rounded-2xl p-2.5">
+                                <input
+                                    v-model="imageSearchHint"
+                                    type="text"
+                                    placeholder="Image search keywords (e.g. modern office laptop setup)..."
+                                    class="flex-1 min-w-[200px] bg-transparent border-0 text-xs text-white focus:ring-0 px-2"
+                                />
+                                <button
+                                    type="button"
+                                    @click="refetchPostImage(readingPost, imageSearchHint)"
+                                    :disabled="refetchingImageId === readingPost.id"
+                                    class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-bold transition disabled:opacity-40 flex items-center gap-1.5"
+                                >
+                                    <i :class="refetchingImageId === readingPost.id ? 'fas fa-spinner fa-spin' : 'fas fa-sync-alt'"></i>
+                                    {{ aiTier === 'pro' ? 'Regenerate / Refetch Image' : 'Refetch Unsplash Image' }}
+                                </button>
+                            </div>
+                        </div>
 
                         <h2 class="text-2xl sm:text-3xl font-black leading-tight">{{ readingPost.title }}</h2>
 
                         <p v-if="readingPost.excerpt" class="text-sm text-white/60 italic border-l-2 border-red pl-4">
                             {{ readingPost.excerpt }}
                         </p>
+
+                        <!-- Quick Regenerate Content Guidance Bar -->
+                        <div class="flex flex-wrap items-center gap-2 bg-charcoal border border-white/10 rounded-2xl p-2.5">
+                            <input
+                                v-model="contentGuidance"
+                                type="text"
+                                placeholder="Optional rewrite instruction (e.g. focus more on SME servers, add buyer tips)..."
+                                class="flex-1 min-w-[220px] bg-transparent border-0 text-xs text-white focus:ring-0 px-2"
+                            />
+                            <button
+                                type="button"
+                                @click="regeneratePostContent(readingPost, contentGuidance)"
+                                :disabled="regeneratingContentId === readingPost.id"
+                                class="px-4 py-2 bg-red/20 hover:bg-red/30 border border-red/30 text-red-light rounded-xl text-xs font-bold transition disabled:opacity-40 flex items-center gap-1.5"
+                            >
+                                <i :class="regeneratingContentId === readingPost.id ? 'fas fa-spinner fa-spin' : 'fas fa-wand-magic-sparkles'"></i>
+                                {{ regeneratingContentId === readingPost.id ? 'Regenerating...' : 'Regenerate Content' }}
+                            </button>
+                        </div>
 
                         <div v-if="readingPost.source_url" class="text-xs text-white/40 flex items-center gap-2">
                             <i class="fas fa-link text-sky-400"></i>
@@ -288,7 +408,7 @@ const runAutoBlogNow = async () => {
                         </div>
 
                         <div
-                            class="article-reader-body text-white/85 leading-relaxed space-y-4 pt-2 border-t border-white/10"
+                            class="laptech-prose laptech-prose-dark pt-4 border-t border-white/10"
                             v-html="readingPost.content"
                         ></div>
                     </div>
@@ -335,36 +455,3 @@ const runAutoBlogNow = async () => {
         </Teleport>
     </AdminLayout>
 </template>
-
-<style scoped>
-.article-reader-body :deep(h2) {
-    font-size: 1.35rem;
-    font-weight: 800;
-    color: #fff;
-    margin-top: 1.25rem;
-    margin-bottom: 0.5rem;
-}
-.article-reader-body :deep(h3) {
-    font-size: 1.1rem;
-    font-weight: 700;
-    color: #f3f4f6;
-    margin-top: 1rem;
-    margin-bottom: 0.4rem;
-}
-.article-reader-body :deep(p) {
-    margin-bottom: 0.9rem;
-    color: rgba(255, 255, 255, 0.82);
-}
-.article-reader-body :deep(ul),
-.article-reader-body :deep(ol) {
-    padding-left: 1.5rem;
-    margin-bottom: 0.9rem;
-    list-style: disc;
-}
-.article-reader-body :deep(blockquote) {
-    border-left: 3px solid #F05423;
-    padding-left: 1rem;
-    font-style: italic;
-    color: rgba(255, 255, 255, 0.7);
-}
-</style>

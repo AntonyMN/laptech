@@ -726,4 +726,71 @@ XML;
         Storage::disk('public')->assertExists($relPath);
         $this->assertSame($validJpeg, Storage::disk('public')->get($relPath));
     }
+
+    public function test_admin_can_regenerate_blog_content_and_refetch_image(): void
+    {
+        Storage::fake('public');
+        Setting::set('gemini_tier', 'free');
+        Setting::set('unsplash_access_key', 'demo-unsplash-key');
+
+        $post = BlogPost::create([
+            'blog_category_id' => $this->blogCategory->id,
+            'title' => 'Original Draft Title',
+            'slug' => 'original-draft-title',
+            'excerpt' => 'Original excerpt.',
+            'content' => '<p>Old body.</p>',
+            'featured_image' => '/storage/blog/old.jpg',
+            'is_published' => false,
+            'ai_generated' => true,
+        ]);
+
+        $freshJpeg = $this->makeSampleJpegBytes(false);
+
+        Http::fake([
+            'generativelanguage.googleapis.com/v1beta/models/*' => Http::response([
+                'candidates' => [[
+                    'content' => [
+                        'parts' => [[
+                            'text' => json_encode([
+                                'title' => 'Regenerated Smarter Tech Guide',
+                                'slug' => 'regenerated-smarter-tech-guide',
+                                'excerpt' => 'Refreshed summary for Kenyan SMEs.',
+                                'content' => '<h2>Better Structure</h2><p>Crisp new guidance.</p>',
+                                'image_query' => 'enterprise laptop office',
+                            ]),
+                        ]],
+                    ],
+                ]],
+            ], 200),
+            'api.unsplash.com/search/photos*' => Http::response([
+                'results' => [[
+                    'id' => 'new1',
+                    'urls' => ['small' => 'https://cdn.example.test/fresh.jpg', 'regular' => 'https://cdn.example.test/fresh.jpg'],
+                    'alt_description' => 'Fresh office',
+                    'user' => ['name' => 'Unsplash Pro'],
+                ]],
+            ], 200),
+            'cdn.example.test/fresh.jpg' => Http::response($freshJpeg, 200, ['Content-Type' => 'image/jpeg']),
+        ]);
+
+        $regenRes = $this->actingAs($this->admin)->postJson(route('admin.blog-posts.regenerate-content', $post->id), [
+            'guidance' => 'Make it punchier for Nairobi SMEs',
+        ]);
+        $regenRes->assertOk()->assertJson([
+            'success' => true,
+            'post' => [
+                'title' => 'Regenerated Smarter Tech Guide',
+            ],
+        ]);
+
+        $refetchRes = $this->actingAs($this->admin)->postJson(route('admin.blog-posts.refetch-image', $post->id), [
+            'query' => 'enterprise laptop',
+        ]);
+        $refetchRes->assertOk()->assertJson(['success' => true]);
+
+        $post->refresh();
+        $this->assertStringContainsString('<h2>Better Structure</h2>', $post->content);
+        $this->assertNotSame('/storage/blog/old.jpg', $post->featured_image);
+        $this->assertStringStartsWith('/storage/blog/', (string) $post->featured_image);
+    }
 }

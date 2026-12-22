@@ -14,7 +14,7 @@ class FreeImageService
     /**
      * Search royalty-free stock imagery using Unsplash (when configured) or Wikimedia Commons fallback.
      */
-    public function search(string $query, int $limit = 6): array
+    public function search(string $query, int $limit = 6, int $page = 1): array
     {
         $cleanQuery = trim(preg_replace('/\s+/', ' ', strip_tags($query)) ?? '');
         if ($cleanQuery === '') {
@@ -34,7 +34,10 @@ class FreeImageService
 
         if ($unsplashKey !== '') {
             foreach (array_values(array_unique($queriesToTry)) as $candidateQuery) {
-                $results = $this->searchUnsplash($candidateQuery, $unsplashKey, $limit);
+                $results = $this->searchUnsplash($candidateQuery, $unsplashKey, $limit, $page);
+                if (empty($results) && $page > 1) {
+                    $results = $this->searchUnsplash($candidateQuery, $unsplashKey, $limit, 1);
+                }
                 if (! empty($results)) {
                     return $results;
                 }
@@ -54,7 +57,7 @@ class FreeImageService
     /**
      * Search Unsplash Photos API.
      */
-    protected function searchUnsplash(string $query, string $accessKey, int $limit): array
+    protected function searchUnsplash(string $query, string $accessKey, int $limit, int $page = 1): array
     {
         try {
             $resp = Http::timeout(10)
@@ -65,6 +68,7 @@ class FreeImageService
                 ->get('https://api.unsplash.com/search/photos', [
                     'query' => $query,
                     'per_page' => max(1, min($limit, 12)),
+                    'page' => max(1, $page),
                 ]);
 
             if (! $resp->successful()) {
@@ -314,10 +318,14 @@ class FreeImageService
     /**
      * Convenience: search stock providers and persist the first valid, non-blank photo locally.
      */
-    public function searchAndSaveProductImage(string $query, string $slugPrefix = 'product'): ?string
+    public function searchAndSaveProductImage(string $query, string $slugPrefix = 'product', bool $refetch = false): ?string
     {
+        $page = $refetch ? random_int(1, 3) : 1;
         foreach (array_unique([$query, 'modern laptop hardware studio']) as $searchQuery) {
-            $candidates = $this->search($searchQuery, 10);
+            $candidates = $this->search($searchQuery, 10, $page);
+            if ($refetch && count($candidates) > 1) {
+                shuffle($candidates);
+            }
             foreach ($candidates as $candidate) {
                 if (! empty($candidate['url'])) {
                     $local = $this->downloadToPublic($candidate['url'], 'images/products/ai', $slugPrefix);
@@ -331,10 +339,14 @@ class FreeImageService
         return null;
     }
 
-    public function searchAndSaveBlogImage(string $query, string $slugPrefix = 'blog'): ?string
+    public function searchAndSaveBlogImage(string $query, string $slugPrefix = 'blog', bool $refetch = false): ?string
     {
+        $page = $refetch ? random_int(1, 3) : 1;
         foreach (array_unique([$query, 'modern technology workspace laptop']) as $searchQuery) {
-            $candidates = $this->search($searchQuery, 10);
+            $candidates = $this->search($searchQuery, 10, $page);
+            if ($refetch && count($candidates) > 1) {
+                shuffle($candidates);
+            }
             foreach ($candidates as $candidate) {
                 if (! empty($candidate['url'])) {
                     $local = $this->downloadToStorage($candidate['url'], 'blog', $slugPrefix);

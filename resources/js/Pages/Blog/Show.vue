@@ -77,27 +77,22 @@ const seo = computed(() => {
                     </Link>
                     <h1 class="text-3xl md:text-5xl font-heading font-extrabold leading-tight mb-5">{{ post.title }}</h1>
                     <div class="flex items-center gap-4 text-muted text-sm">
-                        <span>{{ new Date(post.published_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) }}</span>
+                        <span>{{ new Date(post.published_at || post.created_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) }}</span>
                         <span class="w-1.5 h-1.5 rounded-full bg-red"></span>
                         <span>Laptech Solutions</span>
                     </div>
+                    <p v-if="post.excerpt" class="mt-5 text-base md:text-lg text-muted leading-relaxed max-w-3xl">
+                        {{ post.excerpt }}
+                    </p>
                 </div>
                 <div v-if="post.featured_image" class="max-w-4xl mx-auto px-6 pb-12">
-                    <img :src="post.featured_image" :alt="post.title" class="w-full rounded-2xl border border-line" />
+                    <img :src="post.featured_image" :alt="post.title" class="w-full max-h-[480px] object-cover rounded-2xl border border-line shadow-sm" />
                 </div>
             </header>
 
             <!-- Content -->
             <div class="max-w-3xl mx-auto py-14 px-6">
-                <div class="prose prose-lg max-w-none
-                    prose-headings:font-heading prose-headings:font-bold prose-headings:text-ink
-                    prose-p:text-muted prose-p:leading-relaxed
-                    prose-a:text-red prose-a:no-underline hover:prose-a:underline
-                    prose-strong:text-ink
-                    prose-blockquote:border-red prose-blockquote:bg-surface prose-blockquote:not-italic
-                    prose-img:rounded-2xl"
-                    v-html="post.content">
-                </div>
+                <div class="laptech-prose" v-html="post.content"></div>
             </div>
         </article>
 

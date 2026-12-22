@@ -733,12 +733,14 @@ class AdminController extends Controller
             'title' => 'required|string|max:255',
             'query' => 'nullable|string|max:200',
             'mode' => 'nullable|string|in:auto,lookup,unsplash,ai',
+            'refetch' => 'nullable|boolean',
         ]);
 
         $url = $gemini->resolveBlogFeaturedImage(
             $validated['title'],
             $validated['query'] ?? null,
-            $validated['mode'] ?? 'auto'
+            $validated['mode'] ?? 'auto',
+            $request->boolean('refetch')
         );
 
         if (! $url) {
@@ -752,6 +754,101 @@ class AdminController extends Controller
             'success' => true,
             'featured_image' => $url,
             'tier' => $gemini->getTier(),
+        ]);
+    }
+
+    public function regenerateBlogPostContent(Request $request, \App\Models\BlogPost $post, GeminiService $gemini)
+    {
+        $validated = $request->validate([
+            'guidance' => 'nullable|string|max:2000',
+            'length' => 'nullable|string|in:short,medium,long',
+            'tone' => 'nullable|string|in:professional,conversational,technical,buyers_guide,editorial',
+            'expertise' => 'nullable|string|in:beginner,intermediate,expert',
+        ]);
+
+        if (empty($gemini->getApiKey())) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Gemini API key is not configured.',
+            ], 422);
+        }
+
+        $meta = is_array($post->generation_meta) ? $post->generation_meta : [];
+        $existingTitles = \App\Models\BlogPost::where('id', '!=', $post->id)->latest()->limit(15)->pluck('title')->toArray();
+
+        $notes = trim((string) ($validated['guidance'] ?? ''));
+        if ($notes === '') {
+            $notes = "Rewrite with a sharper narrative, clearer scannable subheadings (<h2>, <h3>), practical bullet takeaways (<ul><li>), and localized examples relevant to Kenya.";
+        }
+
+        $generated = $gemini->generateStructuredBlogPost([
+            'topic' => $post->title,
+            'notes' => $notes,
+            'length' => $validated['length'] ?? ($meta['length'] ?? Setting::get('blog_auto_length', 'medium')),
+            'tone' => $validated['tone'] ?? ($meta['tone'] ?? Setting::get('blog_auto_tone', 'professional')),
+            'target_market' => $meta['target_market'] ?? Setting::get('blog_auto_target_market', 'SMEs & Startups'),
+            'location' => $meta['location'] ?? Setting::get('blog_auto_location', 'Nairobi, Kenya'),
+            'expertise' => $validated['expertise'] ?? ($meta['expertise'] ?? Setting::get('blog_auto_expertise', 'intermediate')),
+            'existing_titles' => $existingTitles,
+        ]);
+
+        if (empty($generated['content'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Gemini could not regenerate content right now. Please try again in a moment.',
+            ], 422);
+        }
+
+        $post->update([
+            'title' => \Illuminate\Support\Str::limit($generated['title'] ?: $post->title, 250, ''),
+            'excerpt' => $generated['excerpt'] ?: $post->excerpt,
+            'content' => $generated['content'],
+            'ai_generated' => true,
+            'generation_meta' => array_merge($meta, [
+                'tier' => $generated['tier'] ?? $gemini->getTier(),
+                'image_query' => $generated['image_query'] ?? ($meta['image_query'] ?? null),
+                'observances' => $generated['observances'] ?? ($meta['observances'] ?? []),
+                'regenerated_at' => now()->toIso8601String(),
+            ]),
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Article content regenerated.',
+            'post' => $post->fresh('category'),
+        ]);
+    }
+
+    public function refetchBlogPostImage(Request $request, \App\Models\BlogPost $post, GeminiService $gemini)
+    {
+        $validated = $request->validate([
+            'query' => 'nullable|string|max:200',
+        ]);
+
+        $meta = is_array($post->generation_meta) ? $post->generation_meta : [];
+        $query = trim((string) ($validated['query'] ?? '')) ?: ($meta['image_query'] ?? $post->title);
+
+        $url = $gemini->resolveBlogFeaturedImage($post->title, $query, 'auto', true);
+
+        if (! $url) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Could not fetch a valid replacement image. Try custom keywords or upload directly.',
+            ], 422);
+        }
+
+        $post->update([
+            'featured_image' => $url,
+            'generation_meta' => array_merge($meta, [
+                'image_query' => $query,
+            ]),
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'New verified featured image applied.',
+            'featured_image' => $url,
+            'post' => $post->fresh('category'),
         ]);
     }
 
