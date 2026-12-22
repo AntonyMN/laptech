@@ -793,4 +793,79 @@ XML;
         $this->assertNotSame('/storage/blog/old.jpg', $post->featured_image);
         $this->assertStringStartsWith('/storage/blog/', (string) $post->featured_image);
     }
+
+    public function test_regenerate_handles_thinking_parts_and_overloaded_503_fallback(): void
+    {
+        $cat = BlogCategory::create(['name' => 'Infrastructure', 'slug' => 'infrastructure']);
+        $post = BlogPost::create([
+            'blog_category_id' => $cat->id,
+            'title' => 'Enterprise Infrastructure in Kenya',
+            'slug' => 'enterprise-infra-kenya',
+            'excerpt' => 'Original excerpt.',
+            'content' => '<p>Old copy.</p>',
+            'is_published' => true,
+            'published_at' => now(),
+        ]);
+
+        Http::fake(function ($request) {
+            $url = $request->url();
+            // Simulate primary model overloaded (503) and legacy fallback 404, while 3.5-flash-lite returns a thought part + JSON part
+            if (str_contains($url, 'gemini-2.0-flash:generateContent')) {
+                return Http::response([
+                    'error' => ['code' => 503, 'message' => 'This model is currently experiencing high demand.'],
+                ], 503);
+            }
+
+            if (str_contains($url, 'gemini-1.5-flash:generateContent')) {
+                return Http::response(['error' => ['code' => 404, 'message' => 'Not found']], 404);
+            }
+
+            return Http::response([
+                'candidates' => [[
+                    'content' => [
+                        'parts' => [
+                            ['thought' => true, 'text' => 'Planning structured JSON output...'],
+                            ['text' => "```json\n" . json_encode([
+                                'title' => 'Resilient Kenyan Infrastructure',
+                                'slug' => 'resilient-kenyan-infrastructure',
+                                'excerpt' => 'Practical resilience strategies.',
+                                'content' => '<h2>Power & Network Redundancy</h2><p>Updated resilient body.</p>',
+                                'image_query' => 'nairobi server room',
+                            ]) . "\n```"],
+                        ],
+                    ],
+                ]],
+            ], 200);
+        });
+
+        $res = $this->actingAs($this->admin)->postJson(route('admin.blog-posts.regenerate-content', $post->id));
+        $res->assertOk()->assertJsonPath('post.title', 'Resilient Kenyan Infrastructure');
+        $this->assertStringContainsString('<h2>Power & Network Redundancy</h2>', $post->fresh()->content);
+    }
+
+    public function test_regenerate_surfaces_specific_gemini_failure_reason_when_all_models_fail(): void
+    {
+        $cat = BlogCategory::create(['name' => 'Infrastructure', 'slug' => 'infrastructure']);
+        $post = BlogPost::create([
+            'blog_category_id' => $cat->id,
+            'title' => 'Enterprise Infrastructure in Kenya',
+            'slug' => 'enterprise-infra-kenya-fail',
+            'excerpt' => 'Original excerpt.',
+            'content' => '<p>Old copy.</p>',
+            'is_published' => true,
+        ]);
+
+        Http::fake([
+            'generativelanguage.googleapis.com/*' => Http::response([
+                'error' => [
+                    'code' => 429,
+                    'message' => 'Resource has been exhausted (e.g. check quota).',
+                ],
+            ], 429),
+        ]);
+
+        $res = $this->actingAs($this->admin)->postJson(route('admin.blog-posts.regenerate-content', $post->id));
+        $res->assertStatus(422);
+        $this->assertStringContainsString('HTTP 429', (string) $res->json('message'));
+    }
 }

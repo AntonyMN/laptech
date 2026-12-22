@@ -643,7 +643,10 @@ class AdminController extends Controller
         ]);
 
         if (empty($generated['content'])) {
-            $message = 'Failed to generate content. Please check your Gemini API key or model settings.';
+            $detail = $gemini->getLastError();
+            $message = $detail
+                ? "Failed to generate content ({$detail}). Please check your Gemini settings or try again."
+                : 'Failed to generate content. Please check your Gemini API key or model settings.';
             return $request->expectsJson()
                 ? response()->json(['success' => false, 'message' => $message], 422)
                 : back()->with('error', $message);
@@ -793,9 +796,12 @@ class AdminController extends Controller
         ]);
 
         if (empty($generated['content'])) {
+            $detail = $gemini->getLastError();
             return response()->json([
                 'success' => false,
-                'message' => 'Gemini could not regenerate content right now. Please try again in a moment.',
+                'message' => $detail
+                    ? "Gemini could not regenerate content right now: {$detail}"
+                    : 'Gemini could not regenerate content right now. Please try again in a moment.',
             ], 422);
         }
 

@@ -17,6 +17,7 @@ class GeminiService
     protected string $model;
     protected string $fallbackModel;
     protected string $imageModel;
+    protected ?string $lastError = null;
     protected FreeImageService $freeImages;
     protected RssFeedService $rssFeeds;
     protected CalendarObservanceService $calendar;
@@ -65,6 +66,11 @@ class GeminiService
     public function getImageModel(): string
     {
         return $this->imageModel;
+    }
+
+    public function getLastError(): ?string
+    {
+        return $this->lastError;
     }
 
     /**
@@ -155,12 +161,15 @@ class GeminiService
     }
 
     /**
-     * Call Gemini with automatic fallback on rate limit (429) or error.
+     * Call Gemini with automatic fallback on rate limit (429), overload (503), or timeout.
      */
     protected function callWithFallback(array $payload, bool $jsonMode = false): ?array
     {
+        $this->lastError = null;
+
         if (empty($this->apiKey)) {
-            Log::warning('Gemini API key is not configured.');
+            $this->lastError = 'Gemini API key is not configured.';
+            Log::warning($this->lastError);
             return null;
         }
 
@@ -170,24 +179,79 @@ class GeminiService
             ]);
         }
 
-        $modelsToTry = array_values(array_unique([$this->model, $this->fallbackModel, 'gemini-1.5-flash']));
+        // Preserve user-configured primary and fallback first, then reliable low-latency Lite fallbacks.
+        $modelsToTry = array_values(array_unique(array_filter([
+            $this->model,
+            $this->fallbackModel,
+            'gemini-3.5-flash-lite',
+            'gemini-3.1-flash-lite',
+            'gemini-flash-lite-latest',
+        ])));
 
-        foreach ($modelsToTry as $targetModel) {
+        $errors = [];
+
+        foreach ($modelsToTry as $index => $targetModel) {
             try {
                 $url = "https://generativelanguage.googleapis.com/v1beta/models/{$targetModel}:generateContent?key={$this->apiKey}";
-                $response = Http::timeout(45)->post($url, $payload);
+                $response = Http::timeout(25)->post($url, $payload);
 
                 if ($response->successful()) {
-                    return $response->json();
+                    $json = $response->json();
+                    if (is_array($json) && ! empty($json['candidates'][0]['content']['parts'])) {
+                        return $json;
+                    }
+                    $finishReason = $json['candidates'][0]['finishReason'] ?? ($json['promptFeedback']['blockReason'] ?? 'empty');
+                    $errors[] = "{$targetModel}: empty response ({$finishReason})";
+                    continue;
                 }
 
-                Log::warning("Gemini model [{$targetModel}] failed with code {$response->status()}: " . $response->body());
+                $status = $response->status();
+                $apiMsg = $response->json('error.message') ?? Str::limit($response->body(), 140);
+                $errors[] = "{$targetModel} (HTTP {$status}): {$apiMsg}";
+                Log::warning("Gemini model [{$targetModel}] failed with code {$status}: " . $response->body());
+
+                // Brief jittered pause before fallback on transient overload/rate-limit
+                if (in_array($status, [429, 503, 504], true) && $index < count($modelsToTry) - 1) {
+                    usleep(350000);
+                }
             } catch (\Throwable $e) {
+                $errors[] = "{$targetModel}: " . Str::limit($e->getMessage(), 120);
                 Log::warning("Exception calling Gemini model [{$targetModel}]: " . $e->getMessage());
             }
         }
 
+        $this->lastError = ! empty($errors) ? $errors[0] : 'No Gemini models responded.';
+        Log::error('All Gemini fallback models failed: ' . implode(' | ', $errors));
+
         return null;
+    }
+
+    /**
+     * Extract text output from Gemini response parts, skipping internal thinking parts when present.
+     */
+    protected function extractCandidateText(array $response): string
+    {
+        $parts = $response['candidates'][0]['content']['parts'] ?? [];
+        if (! is_array($parts) || empty($parts)) {
+            return '';
+        }
+
+        $nonThought = [];
+        $allText = [];
+
+        foreach ($parts as $part) {
+            if (! is_array($part) || ! isset($part['text'])) {
+                continue;
+            }
+            $piece = (string) $part['text'];
+            $allText[] = $piece;
+            if (empty($part['thought'])) {
+                $nonThought[] = $piece;
+            }
+        }
+
+        $selected = ! empty($nonThought) ? implode("\n", $nonThought) : implode("\n", $allText);
+        return trim($selected);
     }
 
     /**
@@ -221,7 +285,8 @@ class GeminiService
                 $response = Http::timeout(45)->post($url, $payload);
 
                 if ($response->successful()) {
-                    $text = trim((string) ($response->json('candidates.0.content.parts.0.text') ?? ''));
+                    $json = $response->json();
+                    $text = is_array($json) ? $this->extractCandidateText($json) : '';
                     if ($text !== '') {
                         return $text;
                     }
@@ -413,8 +478,8 @@ Return a JSON object strictly matching this schema:
             return [];
         }
 
-        $text = $response['candidates'][0]['content']['parts'][0]['text'] ?? '{}';
-        $decoded = $this->decodeJson($text);
+        $text = $this->extractCandidateText($response);
+        $decoded = $this->decodeJson($text ?: '{}');
 
         return $decoded['products'] ?? [];
     }
@@ -614,8 +679,8 @@ Return a JSON array of diffs strictly in this schema:
             return [];
         }
 
-        $text = $response['candidates'][0]['content']['parts'][0]['text'] ?? '{}';
-        $decoded = $this->decodeJson($text);
+        $text = $this->extractCandidateText($response);
+        $decoded = $this->decodeJson($text ?: '{}');
 
         return $decoded['items'] ?? [];
     }
@@ -673,8 +738,8 @@ Additional Guidance: " . ($userGuidance ?: 'Improve clarity, highlight durabilit
             ];
         }
 
-        $text = $response['candidates'][0]['content']['parts'][0]['text'] ?? '{}';
-        $decoded = $this->decodeJson($text);
+        $text = $this->extractCandidateText($response);
+        $decoded = $this->decodeJson($text ?: '{}');
 
         return [
             'description' => $decoded['description'] ?? $existingDesc,
@@ -809,10 +874,14 @@ Formatting Rules:
             return [];
         }
 
-        $text = $response['candidates'][0]['content']['parts'][0]['text'] ?? '{}';
-        $decoded = $this->decodeJson($text);
+        $text = $this->extractCandidateText($response);
+        $decoded = $this->decodeJson($text ?: '{}');
 
         if (empty($decoded['content'])) {
+            $this->lastError = 'Gemini returned an incomplete or non-JSON article payload.';
+            Log::error('Gemini blog generation returned empty/invalid JSON.', [
+                'snippet' => Str::limit($text, 400),
+            ]);
             return [];
         }
 
@@ -849,9 +918,25 @@ Formatting Rules:
         $clean = trim($raw);
         if (str_starts_with($clean, '```')) {
             $clean = preg_replace('/^```(?:json)?\s*|\s*```$/s', '', $clean) ?? $clean;
+            $clean = trim($clean);
         }
 
-        $decoded = json_decode(trim($clean), true);
-        return is_array($decoded) ? $decoded : [];
+        $decoded = json_decode($clean, true, 512, JSON_INVALID_UTF8_IGNORE);
+        if (is_array($decoded)) {
+            return $decoded;
+        }
+
+        // Extract outermost JSON object in case leading/trailing prose surrounded it
+        $start = strpos($clean, '{');
+        $end = strrpos($clean, '}');
+        if ($start !== false && $end !== false && $end > $start) {
+            $slice = substr($clean, $start, $end - $start + 1);
+            $decoded = json_decode($slice, true, 512, JSON_INVALID_UTF8_IGNORE);
+            if (is_array($decoded)) {
+                return $decoded;
+            }
+        }
+
+        return [];
     }
 }
