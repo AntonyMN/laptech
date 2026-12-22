@@ -265,7 +265,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
         Route::post('/blog-posts/{post}/regenerate-content', [AdminController::class, 'regenerateBlogPostContent'])->name('blog-posts.regenerate-content');
         Route::post('/blog-posts/{post}/refetch-image', [AdminController::class, 'refetchBlogPostImage'])->name('blog-posts.refetch-image');
         Route::get('/blog-posts/{post}/edit', [AdminController::class, 'editBlogPost'])->name('blog-posts.edit');
-        Route::post('/blog-posts/{post}', [AdminController::class, 'updateBlogPost'])->name('blog-posts.update'); // Using POST for file upload with _method PATCH
+        Route::match(['post', 'patch'], '/blog-posts/{post}', [AdminController::class, 'updateBlogPost'])->name('blog-posts.update'); // Supports both direct POST/PATCH and POST+_method=PATCH multipart uploads
         Route::delete('/blog-posts/{post}', [AdminController::class, 'deleteBlogPost'])->name('blog-posts.delete');
     });
 

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\BlogCategory;
 use App\Models\BlogPost;
+use App\Models\User;
 use Carbon\Carbon;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -137,5 +138,51 @@ class BlogTest extends TestCase
                 ->has('categories', 1)
                 ->where('categories.0.posts_count', 2)
             );
+    }
+
+    public function test_admin_can_update_blog_post_via_post_method_spoofing_and_patch(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $infra = BlogCategory::create(['name' => 'Infrastructure', 'slug' => 'infrastructure']);
+        $post = BlogPost::create([
+            'blog_category_id' => $infra->id,
+            'title' => 'Original Title',
+            'slug' => 'original-title',
+            'excerpt' => 'Original excerpt.',
+            'content' => '<p>Original content.</p>',
+            'is_published' => true,
+            'published_at' => now(),
+        ]);
+
+        // Inertia multipart form submission (POST + _method=PATCH)
+        $this->actingAs($admin)
+            ->post(route('admin.blog-posts.update', $post->id), [
+                '_method' => 'PATCH',
+                'blog_category_id' => $infra->id,
+                'title' => 'Updated Via Spoofed Patch',
+                'slug' => 'updated-via-spoofed-patch',
+                'excerpt' => 'Updated excerpt.',
+                'content' => '<p>Updated content.</p>',
+                'is_published' => true,
+            ])
+            ->assertRedirect(route('admin.blog-posts.index'));
+
+        $this->assertSame('Updated Via Spoofed Patch', $post->fresh()->title);
+
+        // Direct PATCH request also supported
+        $this->actingAs($admin)
+            ->patch(route('admin.blog-posts.update', $post->id), [
+                'blog_category_id' => $infra->id,
+                'title' => 'Updated Directly With Patch',
+                'slug' => 'updated-directly-with-patch',
+                'excerpt' => 'Updated excerpt 2.',
+                'content' => '<p>Updated content 2.</p>',
+                'is_published' => true,
+            ])
+            ->assertRedirect(route('admin.blog-posts.index'));
+
+        $this->assertSame('Updated Directly With Patch', $post->fresh()->title);
     }
 }
