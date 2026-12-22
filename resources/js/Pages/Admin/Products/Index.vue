@@ -1,5 +1,6 @@
 <script setup>
 import AdminLayout from '@/Layouts/AdminLayout.vue';
+import AdminSectionTabs from '@/Components/AdminSectionTabs.vue';
 import BulkProductModal from '@/Components/BulkProductModal.vue';
 import ProductFormModal from '@/Components/ProductFormModal.vue';
 import AiAddProductModal from '@/Components/AiAddProductModal.vue';
@@ -119,10 +120,15 @@ const getStatusClasses = (status) => {
             return 'bg-white/5 text-white/50 border border-white/10';
     }
 };
+const productTabs = [
+    { label: 'Products Catalog', href: route('admin.products.index'), icon: 'fas fa-box', active: true },
+    { label: 'Product Categories', href: route('admin.categories.index'), icon: 'fas fa-tags', active: false },
+];
 </script>
 
 <template>
     <AdminLayout title="Product Management">
+        <AdminSectionTabs :tabs="productTabs" />
         <div class="bg-charcoal-light border border-white/5 rounded-[2.5rem] overflow-hidden">
             <!-- Header Bar -->
             <div class="p-10 border-b border-white/5 flex flex-col md:flex-row md:justify-between md:items-center gap-4">

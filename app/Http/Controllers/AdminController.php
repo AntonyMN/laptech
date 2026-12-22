@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\Artisan;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx as XlsxWriter;
 use Spatie\Permission\Models\Role;
 use Spatie\Activitylog\Models\Activity;
+use App\Models\PageView;
 use App\Models\Payment;
 use App\Models\Setting;
 use Illuminate\Support\Facades\Storage;
@@ -31,6 +32,27 @@ class AdminController extends Controller
 {
     public function dashboard()
     {
+        $sevenDaysAgo = now()->subDays(7);
+        $humanViews7d = PageView::where('created_at', '>=', $sevenDaysAgo)->where('device_type', '!=', 'bot');
+
+        $topPages = (clone $humanViews7d)
+            ->selectRaw('path, MAX(route_name) as route_name, COUNT(*) as views')
+            ->groupBy('path')
+            ->orderByDesc('views')
+            ->limit(4)
+            ->get();
+
+        $topReferrers = (clone $humanViews7d)
+            ->selectRaw('referrer_host, COUNT(*) as views')
+            ->groupBy('referrer_host')
+            ->orderByDesc('views')
+            ->limit(4)
+            ->get()
+            ->map(fn ($row) => [
+                'referrer_host' => $row->referrer_host ?: 'Direct / Bookmark',
+                'views' => (int) $row->views,
+            ]);
+
         return Inertia::render('Admin/Dashboard', [
             'stats' => [
                 'total_orders' => \App\Models\Order::count(),
@@ -41,6 +63,145 @@ class AdminController extends Controller
                 'revenue' => \App\Models\Order::sum('total'),
             ],
             'recent_orders' => Order::latest()->limit(5)->get(),
+            'analytics' => [
+                'today_views' => PageView::where('created_at', '>=', now()->startOfDay())->where('device_type', '!=', 'bot')->count(),
+                'views_7d' => (clone $humanViews7d)->count(),
+                'unique_7d' => (clone $humanViews7d)->distinct('ip_address')->count('ip_address'),
+                'top_pages' => $topPages,
+                'top_referrers' => $topReferrers,
+            ],
+        ]);
+    }
+
+    // Analytics & Page Views
+    public function analytics(Request $request)
+    {
+        $period = (string) $request->input('period', '7d');
+        $search = trim((string) $request->input('search', ''));
+        $device = (string) $request->input('device', 'all');
+        $includeBots = filter_var($request->input('include_bots', false), FILTER_VALIDATE_BOOLEAN);
+
+        $since = match ($period) {
+            'today' => now()->startOfDay(),
+            '30d' => now()->subDays(30),
+            'all' => null,
+            default => now()->subDays(7),
+        };
+
+        $baseQuery = PageView::query()
+            ->when($since, fn ($q) => $q->where('created_at', '>=', $since))
+            ->when(! $includeBots && $device !== 'bot', fn ($q) => $q->where('device_type', '!=', 'bot'))
+            ->when($device !== 'all', fn ($q) => $q->where('device_type', $device))
+            ->when($search !== '', function ($q) use ($search) {
+                $q->where(function ($sub) use ($search) {
+                    $sub->where('path', 'like', "%{$search}%")
+                        ->orWhere('route_name', 'like', "%{$search}%")
+                        ->orWhere('referrer_host', 'like', "%{$search}%")
+                        ->orWhere('referrer', 'like', "%{$search}%")
+                        ->orWhere('ip_address', 'like', "%{$search}%");
+                });
+            });
+
+        $totalViews = (clone $baseQuery)->count();
+        $uniqueVisitors = (clone $baseQuery)->distinct('ip_address')->count('ip_address');
+        $todayViews = PageView::where('created_at', '>=', now()->startOfDay())
+            ->when(! $includeBots, fn ($q) => $q->where('device_type', '!=', 'bot'))
+            ->count();
+
+        $appHost = strtolower((string) parse_url((string) config('app.url'), PHP_URL_HOST));
+        $appHost = str_starts_with($appHost, 'www.') ? substr($appHost, 4) : $appHost;
+
+        $externalReferrerViews = (clone $baseQuery)
+            ->whereNotNull('referrer_host')
+            ->where('referrer_host', '!=', 'Direct / Bookmark')
+            ->when($appHost !== '', fn ($q) => $q->where('referrer_host', '!=', $appHost))
+            ->count();
+
+        $topPages = (clone $baseQuery)
+            ->selectRaw('path, MAX(route_name) as route_name, COUNT(*) as views, COUNT(DISTINCT ip_address) as unique_visitors')
+            ->groupBy('path')
+            ->orderByDesc('views')
+            ->limit(10)
+            ->get();
+
+        $topReferrers = (clone $baseQuery)
+            ->selectRaw('referrer_host, COUNT(*) as views, COUNT(DISTINCT ip_address) as unique_visitors, MAX(referrer) as sample_referrer')
+            ->groupBy('referrer_host')
+            ->orderByDesc('views')
+            ->limit(10)
+            ->get()
+            ->map(fn ($row) => [
+                'referrer_host' => $row->referrer_host ?: 'Direct / Bookmark',
+                'views' => (int) $row->views,
+                'unique_visitors' => (int) $row->unique_visitors,
+                'sample_referrer' => $row->sample_referrer,
+                'is_external' => ! empty($row->referrer_host)
+                    && $row->referrer_host !== 'Direct / Bookmark'
+                    && $row->referrer_host !== $appHost,
+            ]);
+
+        $trendRaw = PageView::query()
+            ->where('created_at', '>=', now()->subDays(13)->startOfDay())
+            ->when(! $includeBots, fn ($q) => $q->where('device_type', '!=', 'bot'))
+            ->selectRaw('DATE(created_at) as day, COUNT(*) as views')
+            ->groupByRaw('DATE(created_at)')
+            ->pluck('views', 'day');
+
+        $dailyTrend = collect(range(13, 0))->map(function (int $daysAgo) use ($trendRaw) {
+            $date = now()->subDays($daysAgo)->toDateString();
+            return [
+                'date' => $date,
+                'label' => now()->subDays($daysAgo)->format('M j'),
+                'views' => (int) ($trendRaw[$date] ?? 0),
+            ];
+        })->values();
+
+        $deviceCounts = (clone $baseQuery)
+            ->selectRaw('device_type, COUNT(*) as count')
+            ->groupBy('device_type')
+            ->pluck('count', 'device_type');
+
+        $views = (clone $baseQuery)
+            ->with('user:id,name')
+            ->latest()
+            ->paginate(25)
+            ->withQueryString()
+            ->through(fn (PageView $v) => [
+                'id' => $v->id,
+                'path' => $v->path,
+                'route_name' => $v->route_name,
+                'referrer' => $v->referrer,
+                'referrer_host' => $v->referrer_host ?: 'Direct / Bookmark',
+                'ip_address' => $v->ip_address,
+                'device_type' => $v->device_type,
+                'user_name' => $v->user?->name,
+                'created_at_human' => $v->created_at?->diffForHumans(),
+                'created_at_full' => $v->created_at?->toDayDateTimeString(),
+            ]);
+
+        return Inertia::render('Admin/Analytics/Index', [
+            'summary' => [
+                'total_views' => $totalViews,
+                'today_views' => $todayViews,
+                'unique_visitors' => $uniqueVisitors,
+                'external_referrer_views' => $externalReferrerViews,
+            ],
+            'topPages' => $topPages,
+            'topReferrers' => $topReferrers,
+            'dailyTrend' => $dailyTrend,
+            'deviceBreakdown' => [
+                'desktop' => (int) ($deviceCounts['desktop'] ?? 0),
+                'mobile' => (int) ($deviceCounts['mobile'] ?? 0),
+                'tablet' => (int) ($deviceCounts['tablet'] ?? 0),
+                'bot' => (int) ($deviceCounts['bot'] ?? 0),
+            ],
+            'views' => $views,
+            'filters' => [
+                'period' => $period,
+                'search' => $search,
+                'device' => $device,
+                'include_bots' => $includeBots,
+            ],
         ]);
     }
 
@@ -125,10 +286,28 @@ class AdminController extends Controller
     }
 
     // Services
-    public function services()
+    public function services(Request $request)
     {
+        $search = trim((string) $request->input('search', ''));
+        $categoryId = (string) $request->input('category', '');
+
+        $services = Service::with('category')
+            ->when($categoryId !== '' && is_numeric($categoryId), fn ($q) => $q->where('service_category_id', (int) $categoryId))
+            ->when($search !== '', function ($q) use ($search) {
+                $q->where(function ($sub) use ($search) {
+                    $sub->where('name', 'like', "%{$search}%")
+                        ->orWhere('description', 'like', "%{$search}%")
+                        ->orWhereHas('category', fn ($c) => $c->where('name', 'like', "%{$search}%"));
+                });
+            })
+            ->latest()
+            ->paginate(10)
+            ->withQueryString();
+
         return Inertia::render('Admin/Services/Index', [
-            'services' => Service::with('category')->get(),
+            'services' => $services,
+            'categories' => ServiceCategory::orderBy('name')->get(['id', 'name']),
+            'filters' => ['search' => $search, 'category' => $categoryId],
         ]);
     }
 
@@ -492,10 +671,29 @@ class AdminController extends Controller
     }
 
     // Blog Posts
-    public function blogPosts()
+    public function blogPosts(Request $request)
     {
+        $search = trim((string) $request->input('search', ''));
+        $status = (string) $request->input('status', 'all');
+
+        $posts = \App\Models\BlogPost::with('category')
+            ->when($status === 'published', fn ($q) => $q->where('is_published', true))
+            ->when($status === 'draft', fn ($q) => $q->where('is_published', false))
+            ->when($search !== '', function ($q) use ($search) {
+                $q->where(function ($sub) use ($search) {
+                    $sub->where('title', 'like', "%{$search}%")
+                        ->orWhere('excerpt', 'like', "%{$search}%")
+                        ->orWhere('slug', 'like', "%{$search}%")
+                        ->orWhereHas('category', fn ($c) => $c->where('name', 'like', "%{$search}%"));
+                });
+            })
+            ->latest()
+            ->paginate(10)
+            ->withQueryString();
+
         return Inertia::render('Admin/Blog/Posts/Index', [
-            'posts' => \App\Models\BlogPost::with('category')->latest()->get(),
+            'posts' => $posts,
+            'filters' => ['search' => $search, 'status' => $status],
             'aiTier' => Setting::get('gemini_tier', 'free'),
             'autoBlogStatus' => [
                 'enabled' => filter_var(Setting::get('blog_auto_enabled', false), FILTER_VALIDATE_BOOLEAN),
@@ -911,10 +1109,30 @@ class AdminController extends Controller
     }
 
     // Orders & Payments
-    public function orders()
+    public function orders(Request $request)
     {
+        $search = trim((string) $request->input('search', ''));
+        $status = (string) $request->input('status', 'all');
+
+        $orders = Order::with(['payments.recordedBy', 'user'])
+            ->when($status !== 'all' && $status !== '', fn ($q) => $q->where('status', $status))
+            ->when($search !== '', function ($q) use ($search) {
+                $q->where(function ($sub) use ($search) {
+                    if (is_numeric($search)) {
+                        $sub->where('id', (int) $search)->orWhere('shipping_address', 'like', "%{$search}%");
+                    } else {
+                        $sub->where('shipping_address', 'like', "%{$search}%");
+                    }
+                    $sub->orWhereHas('user', fn ($u) => $u->where('name', 'like', "%{$search}%")->orWhere('email', 'like', "%{$search}%"));
+                });
+            })
+            ->latest()
+            ->paginate(12)
+            ->withQueryString();
+
         return Inertia::render('Admin/Orders/Index', [
-            'orders' => Order::with(['payments.recordedBy', 'user'])->latest()->get(),
+            'orders' => $orders,
+            'filters' => ['search' => $search, 'status' => $status],
         ]);
     }
 
@@ -999,10 +1217,29 @@ class AdminController extends Controller
     }
 
     // Quotes
-    public function quotes()
+    public function quotes(Request $request)
     {
+        $search = trim((string) $request->input('search', ''));
+        $status = (string) $request->input('status', 'all');
+
+        $quotes = Quote::with(['service', 'respondedBy', 'user'])
+            ->when($status !== 'all' && $status !== '', fn ($q) => $q->where('status', $status))
+            ->when($search !== '', function ($q) use ($search) {
+                $q->where(function ($sub) use ($search) {
+                    $sub->where('name', 'like', "%{$search}%")
+                        ->orWhere('email', 'like', "%{$search}%")
+                        ->orWhere('phone', 'like', "%{$search}%")
+                        ->orWhere('details', 'like', "%{$search}%")
+                        ->orWhereHas('service', fn ($s) => $s->where('name', 'like', "%{$search}%"));
+                });
+            })
+            ->latest()
+            ->paginate(12)
+            ->withQueryString();
+
         return Inertia::render('Admin/Quotes/Index', [
-            'quotes' => Quote::with(['service', 'respondedBy', 'user'])->latest()->get(),
+            'quotes' => $quotes,
+            'filters' => ['search' => $search, 'status' => $status],
         ]);
     }
 
@@ -1069,9 +1306,19 @@ class AdminController extends Controller
                 'created_at' => $u->created_at?->toDateString(),
             ]);
 
+        $roleDefinitions = Role::with('permissions:id,name')
+            ->orderBy('name')
+            ->get()
+            ->map(fn (Role $r) => [
+                'id' => $r->id,
+                'name' => $r->name,
+                'permissions' => $r->permissions->pluck('name')->values(),
+            ]);
+
         return Inertia::render('Admin/Users/Index', [
             'users' => $users,
             'roles' => Role::orderBy('name')->pluck('name'),
+            'roleDefinitions' => $roleDefinitions,
             'filters' => ['search' => $search],
         ]);
     }
@@ -1107,11 +1354,22 @@ class AdminController extends Controller
     }
 
     // Audit trail
-    public function audit()
+    public function audit(Request $request)
     {
+        $search = trim((string) $request->input('search', ''));
+
         $activities = Activity::with('causer')
+            ->when($search !== '', function ($q) use ($search) {
+                $q->where(function ($sub) use ($search) {
+                    $sub->where('description', 'like', "%{$search}%")
+                        ->orWhere('log_name', 'like', "%{$search}%")
+                        ->orWhere('subject_type', 'like', "%{$search}%")
+                        ->orWhereHas('causer', fn ($c) => $c->where('name', 'like', "%{$search}%"));
+                });
+            })
             ->latest()
             ->paginate(25)
+            ->withQueryString()
             ->through(fn (Activity $a) => [
                 'id' => $a->id,
                 'log_name' => $a->log_name,
@@ -1127,6 +1385,7 @@ class AdminController extends Controller
 
         return Inertia::render('Admin/Audit/Index', [
             'activities' => $activities,
+            'filters' => ['search' => $search],
         ]);
     }
 

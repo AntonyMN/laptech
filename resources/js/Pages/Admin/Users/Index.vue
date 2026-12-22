@@ -1,16 +1,35 @@
 <script setup>
 import AdminLayout from '@/Layouts/AdminLayout.vue';
+import AdminSectionTabs from '@/Components/AdminSectionTabs.vue';
+import AdminPagination from '@/Components/AdminPagination.vue';
 import { Link, router, useForm, usePage } from '@inertiajs/vue3';
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 const props = defineProps({
     users: Object,   // paginator: { data:[{id,name,email,is_admin,role,created_at}], links, ... }
     roles: Array,    // ['admin','manager','staff']
+    roleDefinitions: {
+        type: Array,
+        default: () => [],
+    },
     filters: Object,
 });
 
 const page = usePage();
 const search = ref(props.filters?.search ?? '');
+const activeTab = ref('users');
+const canViewAudit = computed(() => !!page.props.auth?.can?.['view audit']);
+
+const sectionTabs = computed(() => {
+    const items = [
+        { key: 'users', label: 'Team & Users', icon: 'fas fa-users' },
+        { key: 'roles', label: 'Roles & Permissions', icon: 'fas fa-user-shield', badge: props.roleDefinitions?.length || props.roles?.length || 0 },
+    ];
+    if (canViewAudit.value) {
+        items.push({ label: 'Audit Trail', href: route('admin.audit.index'), icon: 'fas fa-clipboard-list', active: false });
+    }
+    return items;
+});
 
 let searchTimer = null;
 watch(search, (value) => {
@@ -52,8 +71,10 @@ const roleLabel = (role) => role ? role.charAt(0).toUpperCase() + role.slice(1) 
 </script>
 
 <template>
-    <AdminLayout title="Users & Roles">
-        <div class="bg-charcoal-light border border-white/5 rounded-[2.5rem] overflow-hidden">
+    <AdminLayout title="Users &amp; Access">
+        <AdminSectionTabs v-model="activeTab" :tabs="sectionTabs" />
+
+        <div v-show="activeTab === 'users'" class="bg-charcoal-light border border-white/5 rounded-[2.5rem] overflow-hidden">
             <div class="p-10 border-b border-white/5 flex flex-col md:flex-row md:justify-between md:items-center gap-4">
                 <div>
                     <h3 class="text-xl font-bold">Team & Customers</h3>
@@ -111,15 +132,30 @@ const roleLabel = (role) => role ? role.charAt(0).toUpperCase() + role.slice(1) 
                 </table>
             </div>
 
-            <div v-if="users.last_page > 1" class="p-6 border-t border-white/5 flex flex-col sm:flex-row items-center justify-between gap-4">
-                <span class="text-sm text-white/40">Showing {{ users.from }}–{{ users.to }} of {{ users.total }}</span>
-                <div class="flex items-center gap-1 flex-wrap justify-center">
-                    <template v-for="(link, i) in users.links" :key="i">
-                        <Link v-if="link.url" :href="link.url" preserve-scroll preserve-state
-                            :class="link.active ? 'bg-red text-white' : 'bg-white/5 text-white/60 hover:bg-white/10'"
-                            class="min-w-9 h-9 px-3 rounded-lg text-sm font-bold flex items-center justify-center transition" v-html="link.label" />
-                        <span v-else class="min-w-9 h-9 px-3 rounded-lg text-sm text-white/20 flex items-center justify-center" v-html="link.label" />
-                    </template>
+            <AdminPagination :paginator="users" />
+        </div>
+
+        <!-- Roles & Permissions Overview -->
+        <div v-show="activeTab === 'roles'" class="grid md:grid-cols-3 gap-6">
+            <div
+                v-for="r in roleDefinitions"
+                :key="r.id || r.name"
+                class="bg-charcoal-light border border-white/5 rounded-[2rem] p-7 space-y-4"
+            >
+                <div class="flex items-center justify-between">
+                    <span :class="roleBadge(r.name)" class="px-3.5 py-1.5 rounded-full text-xs font-black uppercase tracking-widest border">
+                        {{ roleLabel(r.name) }}
+                    </span>
+                    <span class="text-xs font-bold text-white/40">{{ (r.permissions || []).length }} permissions</span>
+                </div>
+                <div class="flex flex-wrap gap-2 pt-2">
+                    <span
+                        v-for="perm in (r.permissions || [])"
+                        :key="perm"
+                        class="px-2.5 py-1 rounded-lg bg-charcoal border border-white/10 text-[11px] font-semibold text-white/75"
+                    >
+                        <i class="fas fa-check text-emerald-400 mr-1 text-[9px]"></i>{{ perm }}
+                    </span>
                 </div>
             </div>
         </div>

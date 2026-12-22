@@ -1,7 +1,13 @@
 <script setup>
 import { Head, useForm, Link } from '@inertiajs/vue3';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
+import AdminSectionTabs from '@/Components/AdminSectionTabs.vue';
 import { ref } from 'vue';
+
+const blogTabs = [
+    { label: 'Articles', href: route('admin.blog-posts.index'), icon: 'fas fa-feather', active: false },
+    { label: 'Blog Categories', href: route('admin.blog-categories.index'), icon: 'fas fa-folder-open', active: true },
+];
 
 const props = defineProps({
     categories: Array,
@@ -56,9 +62,11 @@ const generateSlug = () => {
 <template>
     <Head title="Blog Categories - Admin" />
 
-    <AdminLayout>
-        <div class="flex items-center justify-between mb-12">
-            <h1 class="text-4xl font-black italic tracking-tighter">Blog <span class="text-red">Categories.</span></h1>
+    <AdminLayout title="Blog Categories">
+        <AdminSectionTabs :tabs="blogTabs" />
+
+        <div class="flex items-center justify-between mb-8">
+            <h1 class="text-3xl font-black italic tracking-tighter">Blog <span class="text-red">Categories.</span></h1>
         </div>
 
         <div class="grid lg:grid-cols-3 gap-12">

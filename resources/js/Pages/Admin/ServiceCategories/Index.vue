@@ -1,5 +1,6 @@
 <script setup>
 import AdminLayout from '@/Layouts/AdminLayout.vue';
+import AdminSectionTabs from '@/Components/AdminSectionTabs.vue';
 import { useForm } from '@inertiajs/vue3';
 import { ref } from 'vue';
 
@@ -42,10 +43,15 @@ const deleteCategory = (id) => {
         form.delete(route('admin.service-categories.delete', id));
     }
 };
+const serviceTabs = [
+    { label: 'Service Offerings', href: route('admin.services.index'), icon: 'fas fa-tools', active: false },
+    { label: 'Service Categories', href: route('admin.service-categories.index'), icon: 'fas fa-network-wired', active: true },
+];
 </script>
 
 <template>
     <AdminLayout title="Service Categories">
+        <AdminSectionTabs :tabs="serviceTabs" />
         <div class="grid lg:grid-cols-3 gap-12">
             <!-- Form -->
             <div class="lg:col-span-1">

@@ -1,5 +1,6 @@
 <script setup>
 import AdminLayout from '@/Layouts/AdminLayout.vue';
+import AdminSectionTabs from '@/Components/AdminSectionTabs.vue';
 import { useForm, Link } from '@inertiajs/vue3';
 import { ref } from 'vue';
 
@@ -44,10 +45,15 @@ const deleteCategory = (id) => {
         form.delete(route('admin.categories.delete', id));
     }
 };
+const productTabs = [
+    { label: 'Products Catalog', href: route('admin.products.index'), icon: 'fas fa-box', active: false },
+    { label: 'Product Categories', href: route('admin.categories.index'), icon: 'fas fa-tags', active: true },
+];
 </script>
 
 <template>
     <AdminLayout title="Product Categories">
+        <AdminSectionTabs :tabs="productTabs" />
         <div class="grid lg:grid-cols-3 gap-12">
             <!-- Form -->
             <div class="lg:col-span-1">

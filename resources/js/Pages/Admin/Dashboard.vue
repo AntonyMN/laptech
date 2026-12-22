@@ -7,6 +7,10 @@ import { Link } from '@inertiajs/vue3';
 const props = defineProps({
     stats: Object,
     recent_orders: Array,
+    analytics: {
+        type: Object,
+        default: () => ({}),
+    },
 });
 </script>
 
@@ -81,13 +85,49 @@ const props = defineProps({
             </section>
 
             <section class="bg-charcoal-light border border-white/5 rounded-[2.5rem] p-10">
-                <div class="flex items-center justify-between mb-8">
-                    <h3 class="text-2xl font-heading font-black">Platform <span class="text-red">Insights</span></h3>
-                    <i class="fas fa-chart-line text-red"></i>
+                <div class="flex items-center justify-between mb-6">
+                    <div>
+                        <h3 class="text-2xl font-heading font-black">Platform <span class="text-red">Insights</span></h3>
+                        <p class="text-xs text-white/40 mt-1">Last 7 days storefront traffic &amp; top referrers</p>
+                    </div>
+                    <Link :href="route('admin.analytics.index')" class="text-red text-sm font-bold hover:underline flex items-center gap-1.5">
+                        Full Analytics <i class="fas fa-arrow-right text-xs"></i>
+                    </Link>
                 </div>
-                <div class="h-64 flex flex-col items-center justify-center text-white/20 border-2 border-dashed border-white/5 rounded-3xl">
-                    <i class="fas fa-microchip text-4xl mb-4 opacity-10"></i>
-                    <p class="font-bold italic">Analytics data syncing...</p>
+
+                <div class="grid grid-cols-3 gap-3 mb-6">
+                    <div class="bg-charcoal border border-white/5 rounded-2xl p-4">
+                        <div class="text-[10px] font-bold uppercase tracking-widest text-white/40">Today Views</div>
+                        <div class="text-2xl font-black mt-1">{{ analytics.today_views ?? 0 }}</div>
+                    </div>
+                    <div class="bg-charcoal border border-white/5 rounded-2xl p-4">
+                        <div class="text-[10px] font-bold uppercase tracking-widest text-white/40">7-Day Views</div>
+                        <div class="text-2xl font-black mt-1">{{ analytics.views_7d ?? 0 }}</div>
+                    </div>
+                    <div class="bg-charcoal border border-white/5 rounded-2xl p-4">
+                        <div class="text-[10px] font-bold uppercase tracking-widest text-white/40">Unique Visitors</div>
+                        <div class="text-2xl font-black mt-1">{{ analytics.unique_7d ?? 0 }}</div>
+                    </div>
+                </div>
+
+                <div class="grid sm:grid-cols-2 gap-4">
+                    <div class="bg-white/5 rounded-2xl p-4 space-y-2.5">
+                        <div class="text-[11px] font-bold uppercase tracking-widest text-white/40">Top Pages</div>
+                        <div v-for="p in (analytics.top_pages || [])" :key="p.path" class="flex items-center justify-between text-xs gap-2">
+                            <span class="font-mono text-white/80 truncate">{{ p.path }}</span>
+                            <span class="font-bold text-red shrink-0">{{ p.views }}</span>
+                        </div>
+                        <div v-if="!analytics.top_pages || analytics.top_pages.length === 0" class="text-xs text-white/30">No views recorded yet.</div>
+                    </div>
+
+                    <div class="bg-white/5 rounded-2xl p-4 space-y-2.5">
+                        <div class="text-[11px] font-bold uppercase tracking-widest text-white/40">Top Referrers</div>
+                        <div v-for="r in (analytics.top_referrers || [])" :key="r.referrer_host" class="flex items-center justify-between text-xs gap-2">
+                            <span class="text-white/80 truncate">{{ r.referrer_host }}</span>
+                            <span class="font-bold text-emerald-400 shrink-0">{{ r.views }}</span>
+                        </div>
+                        <div v-if="!analytics.top_referrers || analytics.top_referrers.length === 0" class="text-xs text-white/30">No referrers recorded yet.</div>
+                    </div>
                 </div>
             </section>
         </div>

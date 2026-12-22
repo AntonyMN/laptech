@@ -1,11 +1,36 @@
 <script setup>
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
+import AdminPagination from '@/Components/AdminPagination.vue';
 import { useForm, router } from '@inertiajs/vue3';
 import { formatCurrency } from '@/composables/useCurrency';
 
 const props = defineProps({
-    quotes: Array,
+    quotes: Object,
+    filters: {
+        type: Object,
+        default: () => ({}),
+    },
+});
+
+const search = ref(props.filters?.search ?? '');
+const statusFilter = ref(props.filters?.status ?? 'all');
+
+let searchTimer = null;
+const applyFilters = () => {
+    router.get(
+        route('admin.quotes.index'),
+        {
+            search: search.value || undefined,
+            status: statusFilter.value !== 'all' ? statusFilter.value : undefined,
+        },
+        { preserveState: true, preserveScroll: true, replace: true },
+    );
+};
+
+watch(search, () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(applyFilters, 300);
 });
 
 const updateStatus = (id, status) => {
@@ -78,16 +103,37 @@ const saveQuoteStatus = () => {
 <template>
     <AdminLayout title="Quote Requests">
         <div class="bg-charcoal-light border border-white/5 rounded-[2.5rem] overflow-hidden">
-            <div class="p-8 md:p-10 border-b border-white/5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div class="p-8 border-b border-white/5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 <div>
                     <h3 class="text-xl font-bold">Client Inquiries &amp; Quotes</h3>
                     <p class="text-xs text-white/40 mt-1">
                         View client requests, contact details, and requirements. Follow-up is handled directly with the client via phone, WhatsApp, or email.
                     </p>
                 </div>
-                <span class="text-xs font-bold uppercase tracking-widest px-3 py-1 bg-white/5 text-white/60 rounded-full">
-                    {{ quotes.length }} Total Inquiries
-                </span>
+                <div class="flex flex-wrap items-center gap-3">
+                    <div class="relative flex-1 sm:flex-none">
+                        <i class="fas fa-search absolute left-4 top-1/2 -translate-y-1/2 text-white/30 text-xs"></i>
+                        <input
+                            v-model="search"
+                            type="text"
+                            placeholder="Search client, service, details..."
+                            class="bg-charcoal border border-white/10 rounded-xl pl-10 pr-4 py-2.5 text-sm w-full sm:w-56 text-white placeholder-white/30 focus:outline-none focus:border-red transition"
+                        />
+                    </div>
+                    <select
+                        v-model="statusFilter"
+                        @change="applyFilters"
+                        class="bg-charcoal border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-red transition"
+                    >
+                        <option value="all">All Statuses</option>
+                        <option value="pending">Pending</option>
+                        <option value="contacted">Contacted</option>
+                        <option value="closed">Closed</option>
+                    </select>
+                    <span class="text-xs font-bold uppercase tracking-widest px-3 py-2 bg-white/5 text-white/60 rounded-xl">
+                        {{ quotes.total ?? (quotes.data || []).length }} Total
+                    </span>
+                </div>
             </div>
             
             <div class="overflow-x-auto">
@@ -103,7 +149,7 @@ const saveQuoteStatus = () => {
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-white/5 text-sm">
-                        <tr v-for="quote in quotes" :key="quote.id" class="hover:bg-white/[0.03] transition group">
+                        <tr v-for="quote in (quotes.data || [])" :key="quote.id" class="hover:bg-white/[0.03] transition group">
                             <!-- Service attachment -->
                             <td class="px-8 py-5">
                                 <div v-if="quote.service" class="flex items-center gap-2">
@@ -182,7 +228,7 @@ const saveQuoteStatus = () => {
                                 </button>
                             </td>
                         </tr>
-                        <tr v-if="quotes.length === 0">
+                        <tr v-if="!quotes.data || quotes.data.length === 0">
                             <td colspan="6" class="px-8 py-20 text-center text-white/20 font-bold">
                                 No quote inquiries found
                             </td>
@@ -190,6 +236,8 @@ const saveQuoteStatus = () => {
                     </tbody>
                 </table>
             </div>
+
+            <AdminPagination :paginator="quotes" />
         </div>
 
         <!-- Full Quote Details & Direct Contact Modal -->

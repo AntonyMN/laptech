@@ -1,9 +1,41 @@
 <script setup>
 import AdminLayout from '@/Layouts/AdminLayout.vue';
-import { Link } from '@inertiajs/vue3';
+import AdminSectionTabs from '@/Components/AdminSectionTabs.vue';
+import AdminPagination from '@/Components/AdminPagination.vue';
+import { router, usePage } from '@inertiajs/vue3';
+import { computed, ref, watch } from 'vue';
 
-defineProps({
+const props = defineProps({
     activities: Object, // paginator of mapped activity rows
+    filters: {
+        type: Object,
+        default: () => ({}),
+    },
+});
+
+const page = usePage();
+const canManageUsers = computed(() => !!page.props.auth?.can?.['manage users']);
+const search = ref(props.filters?.search ?? '');
+
+let searchTimer = null;
+watch(search, (val) => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+        router.get(route('admin.audit.index'), { search: val || undefined }, {
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+        });
+    }, 300);
+});
+
+const sectionTabs = computed(() => {
+    const items = [];
+    if (canManageUsers.value) {
+        items.push({ label: 'Team & Roles', href: route('admin.users.index'), icon: 'fas fa-users-cog', active: false });
+    }
+    items.push({ label: 'Audit Trail', href: route('admin.audit.index'), icon: 'fas fa-clipboard-list', active: true });
+    return items;
 });
 
 const eventStyle = (event) => ({
@@ -39,10 +71,23 @@ const short = (val) => {
 
 <template>
     <AdminLayout title="Audit Trail">
+        <AdminSectionTabs :tabs="sectionTabs" />
+
         <div class="bg-charcoal-light border border-white/5 rounded-[2.5rem] overflow-hidden">
-            <div class="p-10 border-b border-white/5">
-                <h3 class="text-xl font-bold">Activity Log</h3>
-                <p class="text-white/40 text-sm mt-1">Every create, update, delete and bulk import — who did what, and when.</p>
+            <div class="p-8 border-b border-white/5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                    <h3 class="text-xl font-bold">Activity Log</h3>
+                    <p class="text-white/40 text-sm mt-1">Every create, update, delete and bulk import — who did what, and when.</p>
+                </div>
+                <div class="relative flex-1 md:flex-none">
+                    <i class="fas fa-search absolute left-4 top-1/2 -translate-y-1/2 text-white/30 text-xs"></i>
+                    <input
+                        v-model="search"
+                        type="text"
+                        placeholder="Search user, action, model..."
+                        class="bg-charcoal border border-white/10 rounded-xl pl-10 pr-4 py-2.5 text-sm w-full md:w-64 text-white placeholder-white/30 focus:outline-none focus:border-red transition"
+                    />
+                </div>
             </div>
 
             <div class="divide-y divide-white/5">
@@ -90,17 +135,7 @@ const short = (val) => {
                 </div>
             </div>
 
-            <div v-if="activities.last_page > 1" class="p-6 border-t border-white/5 flex flex-col sm:flex-row items-center justify-between gap-4">
-                <span class="text-sm text-white/40">Showing {{ activities.from }}–{{ activities.to }} of {{ activities.total }}</span>
-                <div class="flex items-center gap-1 flex-wrap justify-center">
-                    <template v-for="(link, i) in activities.links" :key="i">
-                        <Link v-if="link.url" :href="link.url" preserve-scroll
-                            :class="link.active ? 'bg-red text-white' : 'bg-white/5 text-white/60 hover:bg-white/10'"
-                            class="min-w-9 h-9 px-3 rounded-lg text-sm font-bold flex items-center justify-center transition" v-html="link.label" />
-                        <span v-else class="min-w-9 h-9 px-3 rounded-lg text-sm text-white/20 flex items-center justify-center" v-html="link.label" />
-                    </template>
-                </div>
-            </div>
+            <AdminPagination :paginator="activities" :preserve-state="false" />
         </div>
     </AdminLayout>
 </template>

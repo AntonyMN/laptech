@@ -1,8 +1,23 @@
 <script setup>
 import { ref, computed } from 'vue';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
+import AdminSectionTabs from '@/Components/AdminSectionTabs.vue';
 import { useForm, router } from '@inertiajs/vue3';
 import { formatCurrency } from '@/composables/useCurrency';
+
+const initialTab = (() => {
+    if (typeof window === 'undefined') return 'general';
+    const param = new URLSearchParams(window.location.search).get('tab');
+    return ['general', 'ai', 'blog'].includes(param) ? param : 'general';
+})();
+
+const activeTab = ref(initialTab);
+
+const settingsTabs = [
+    { key: 'general', label: 'General & Branding', icon: 'fas fa-palette' },
+    { key: 'ai', label: 'Gemini AI & Models', icon: 'fas fa-brain' },
+    { key: 'blog', label: 'Blog Automation & Feeds', icon: 'fas fa-calendar-check' },
+];
 
 const props = defineProps({
     settings: {
@@ -194,17 +209,12 @@ const saveSettings = () => {
 
 <template>
     <AdminLayout title="System Settings">
-        <div class="max-w-5xl space-y-10 pb-12">
-            <!-- Header -->
-            <div>
-                <h2 class="text-3xl font-black font-heading tracking-tight">System Settings</h2>
-                <p class="text-sm text-white/40 mt-1">
-                    Manage store currency, visual branding logo, and generative AI parameters.
-                </p>
-            </div>
+        <div class="max-w-5xl space-y-8 pb-12">
+            <!-- Settings Section Tabs -->
+            <AdminSectionTabs v-model="activeTab" :tabs="settingsTabs" />
 
             <!-- 1. General & Storefront Currency Settings -->
-            <section class="bg-charcoal-light border border-white/5 rounded-[2.5rem] p-8 md:p-10 space-y-8">
+            <section v-show="activeTab === 'general'" class="bg-charcoal-light border border-white/5 rounded-[2.5rem] p-8 md:p-10 space-y-8">
                 <div class="border-b border-white/5 pb-6">
                     <div class="flex items-center gap-3 mb-1">
                         <span class="w-8 h-8 rounded-lg bg-red/10 text-red flex items-center justify-center font-bold text-sm">
@@ -259,7 +269,7 @@ const saveSettings = () => {
             </section>
 
             <!-- 2. Visual Branding & Logo Settings -->
-            <section class="bg-charcoal-light border border-white/5 rounded-[2.5rem] p-8 md:p-10 space-y-8">
+            <section v-show="activeTab === 'general'" class="bg-charcoal-light border border-white/5 rounded-[2.5rem] p-8 md:p-10 space-y-8">
                 <div class="border-b border-white/5 pb-6">
                     <div class="flex items-center gap-3 mb-1">
                         <span class="w-8 h-8 rounded-lg bg-red/10 text-red flex items-center justify-center font-bold text-sm">
@@ -369,7 +379,7 @@ const saveSettings = () => {
             </section>
 
             <!-- 3. Google Gemini AI Integration -->
-            <section class="bg-charcoal-light border border-white/5 rounded-[2.5rem] p-8 md:p-10 space-y-8">
+            <section v-show="activeTab === 'ai'" class="bg-charcoal-light border border-white/5 rounded-[2.5rem] p-8 md:p-10 space-y-8">
                 <div class="flex items-start justify-between border-b border-white/5 pb-6">
                     <div>
                         <div class="flex items-center gap-3 mb-1">
@@ -605,7 +615,7 @@ const saveSettings = () => {
             </section>
 
             <!-- 4. Free Tier Image Sources & RSS Feeds -->
-            <section class="bg-charcoal-light border border-white/5 rounded-[2.5rem] p-8 md:p-10 space-y-8">
+            <section v-show="activeTab === 'blog'" class="bg-charcoal-light border border-white/5 rounded-[2.5rem] p-8 md:p-10 space-y-8">
                 <div class="border-b border-white/5 pb-6 flex flex-wrap items-start justify-between gap-4">
                     <div>
                         <div class="flex items-center gap-3 mb-1">
@@ -658,7 +668,7 @@ const saveSettings = () => {
             </section>
 
             <!-- 5. Daily Auto-Blog Scheduler -->
-            <section class="bg-charcoal-light border border-white/5 rounded-[2.5rem] p-8 md:p-10 space-y-8">
+            <section v-show="activeTab === 'blog'" class="bg-charcoal-light border border-white/5 rounded-[2.5rem] p-8 md:p-10 space-y-8">
                 <div class="border-b border-white/5 pb-6 flex flex-wrap items-start justify-between gap-4">
                     <div>
                         <div class="flex items-center gap-3 mb-1">

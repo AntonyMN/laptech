@@ -1,12 +1,43 @@
 <script setup>
 import { Head, Link, useForm, router } from '@inertiajs/vue3';
-import { ref, onMounted, onUnmounted } from 'vue';
+import { ref, watch, onMounted, onUnmounted } from 'vue';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
+import AdminSectionTabs from '@/Components/AdminSectionTabs.vue';
+import AdminPagination from '@/Components/AdminPagination.vue';
 
 const props = defineProps({
-    posts: Array,
+    posts: Object,
+    filters: {
+        type: Object,
+        default: () => ({}),
+    },
     aiTier: { type: String, default: 'free' },
     autoBlogStatus: { type: Object, default: () => ({}) },
+});
+
+const blogTabs = [
+    { label: 'Articles', href: route('admin.blog-posts.index'), icon: 'fas fa-feather', active: true },
+    { label: 'Blog Categories', href: route('admin.blog-categories.index'), icon: 'fas fa-folder-open', active: false },
+];
+
+const search = ref(props.filters?.search ?? '');
+const statusFilter = ref(props.filters?.status ?? 'all');
+
+let searchTimer = null;
+const applyFilters = () => {
+    router.get(
+        route('admin.blog-posts.index'),
+        {
+            search: search.value || undefined,
+            status: statusFilter.value !== 'all' ? statusFilter.value : undefined,
+        },
+        { preserveState: true, preserveScroll: true, replace: true },
+    );
+};
+
+watch(search, () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(applyFilters, 300);
 });
 
 const form = useForm({});
@@ -135,9 +166,29 @@ const runAutoBlogNow = async () => {
     <Head title="Blog Posts - Admin" />
 
     <AdminLayout title="Blog Posts">
-        <div class="flex flex-wrap items-center justify-between gap-4 mb-8">
-            <h1 class="text-4xl font-black italic tracking-tighter">Editorial <span class="text-red">Archive.</span></h1>
+        <AdminSectionTabs :tabs="blogTabs" />
+
+        <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+            <h1 class="text-3xl font-black italic tracking-tighter">Editorial <span class="text-red">Archive.</span></h1>
             <div class="flex flex-wrap items-center gap-3">
+                <div class="relative">
+                    <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-white/30 text-xs"></i>
+                    <input
+                        v-model="search"
+                        type="text"
+                        placeholder="Search articles..."
+                        class="bg-charcoal-light border border-white/10 rounded-xl pl-9 pr-4 py-2.5 text-sm w-52 text-white placeholder-white/30 focus:outline-none focus:border-red transition"
+                    />
+                </div>
+                <select
+                    v-model="statusFilter"
+                    @change="applyFilters"
+                    class="bg-charcoal-light border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-red transition"
+                >
+                    <option value="all">All Statuses</option>
+                    <option value="published">Published</option>
+                    <option value="draft">Drafts</option>
+                </select>
                 <button
                     type="button"
                     @click="runAutoBlogNow"
@@ -172,13 +223,13 @@ const runAutoBlogNow = async () => {
                     Last run ({{ autoBlogStatus.last_run.date }}): <strong class="text-white/80">{{ autoBlogStatus.last_run.post_title }}</strong>
                 </span>
             </div>
-            <Link :href="route('admin.settings.index')" class="text-red hover:underline font-bold">
+            <Link :href="route('admin.settings.index', { tab: 'blog' })" class="text-red hover:underline font-bold">
                 Configure Scheduler in Settings →
             </Link>
         </div>
 
         <div class="grid gap-6">
-            <div v-for="post in posts" :key="post.id" class="bg-charcoal-light border border-white/5 rounded-[2.5rem] p-6 flex flex-col md:flex-row gap-8 items-center group hover:border-red/30 transition">
+            <div v-for="post in (posts.data || [])" :key="post.id" class="bg-charcoal-light border border-white/5 rounded-[2.5rem] p-6 flex flex-col md:flex-row gap-8 items-center group hover:border-red/30 transition">
                 <button
                     type="button"
                     @click="openReader(post)"
@@ -296,10 +347,14 @@ const runAutoBlogNow = async () => {
                 </div>
             </div>
 
-            <div v-if="posts.length === 0" class="py-32 text-center bg-white/5 rounded-[3rem] border border-dashed border-white/10">
-                <i class="fas fa-feather text-6xl text-white/5 mb-6"></i>
-                <p class="text-white/20 font-bold uppercase tracking-widest italic text-xl">The editorial archive is empty</p>
+            <div v-if="!posts.data || posts.data.length === 0" class="py-24 text-center bg-white/5 rounded-[2.5rem] border border-dashed border-white/10">
+                <i class="fas fa-feather text-5xl text-white/10 mb-4"></i>
+                <p class="text-white/30 font-bold uppercase tracking-widest italic text-lg">No matching articles found</p>
             </div>
+        </div>
+
+        <div v-if="posts.last_page > 1" class="mt-6 bg-charcoal-light border border-white/5 rounded-2xl overflow-hidden">
+            <AdminPagination :paginator="posts" />
         </div>
 
         <!-- Full Article Reader Modal -->
