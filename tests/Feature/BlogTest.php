@@ -4,6 +4,10 @@ namespace Tests\Feature;
 
 use App\Models\BlogCategory;
 use App\Models\BlogPost;
+use App\Models\Category;
+use App\Models\Product;
+use App\Models\Service;
+use App\Models\ServiceCategory;
 use App\Models\User;
 use Carbon\Carbon;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -184,5 +188,48 @@ class BlogTest extends TestCase
             ->assertRedirect(route('admin.blog-posts.index'));
 
         $this->assertSame('Updated Directly With Patch', $post->fresh()->title);
+    }
+
+    public function test_shared_navbar_dropdown_categories_are_included_on_public_pages(): void
+    {
+        $productCat = Category::create(['name' => 'Laptops', 'slug' => 'laptops']);
+        Product::create([
+            'category_id' => $productCat->id,
+            'name' => 'ThinkPad X1',
+            'slug' => 'thinkpad-x1',
+            'description' => '<p>Laptop.</p>',
+            'price' => 45000,
+            'status' => 'Ex-UK',
+        ]);
+
+        $serviceCat = ServiceCategory::create(['name' => 'Repairs', 'slug' => 'repairs']);
+        Service::create([
+            'service_category_id' => $serviceCat->id,
+            'name' => 'Motherboard Repair',
+            'slug' => 'motherboard-repair',
+            'description' => 'Component diagnostics',
+        ]);
+
+        $blogCat = BlogCategory::create(['name' => 'Guides', 'slug' => 'guides']);
+        BlogPost::create([
+            'blog_category_id' => $blogCat->id,
+            'title' => 'Buying Guide',
+            'slug' => 'buying-guide',
+            'excerpt' => 'How to choose.',
+            'content' => '<p>Content.</p>',
+            'is_published' => true,
+            'published_at' => now(),
+        ]);
+
+        $this->get('/')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('navCategories.0.slug', 'laptops')
+                ->where('navCategories.0.active_products_count', 1)
+                ->where('navServiceCategories.0.slug', 'repairs')
+                ->where('navServiceCategories.0.services_count', 1)
+                ->where('navBlogCategories.0.slug', 'guides')
+                ->where('navBlogCategories.0.posts_count', 1)
+            );
     }
 }

@@ -18,8 +18,13 @@ class ServiceController extends Controller
             $query->where('name', 'like', '%' . $request->search . '%');
         }
 
-        if ($request->category) {
-            $query->where('service_category_id', $request->category);
+        if ($request->filled('category')) {
+            $categoryParam = $request->string('category')->toString();
+            if (is_numeric($categoryParam)) {
+                $query->where('service_category_id', (int) $categoryParam);
+            } else {
+                $query->whereHas('category', fn ($q) => $q->where('slug', $categoryParam));
+            }
         }
 
         $seo = SeoBuilder::forServices($request);

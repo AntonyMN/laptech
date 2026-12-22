@@ -44,6 +44,16 @@ class HandleInertiaRequests extends Middleware
             'appName' => config('app.name', 'Laptech'),
             'appUrl' => config('app.url'),
             'navCategories' => fn () => \App\Models\Category::has('activeProducts')
+                ->withCount('activeProducts')
+                ->orderBy('name')
+                ->get(['id', 'name', 'slug']),
+            'navServiceCategories' => fn () => \App\Models\ServiceCategory::has('services')
+                ->withCount('services')
+                ->orderBy('name')
+                ->get(['id', 'name', 'slug']),
+            'navBlogCategories' => fn () => \App\Models\BlogCategory::withCount([
+                'posts' => fn ($q) => $q->where('is_published', true),
+            ])
                 ->orderBy('name')
                 ->get(['id', 'name', 'slug']),
             'canLogin' => \Illuminate\Support\Facades\Route::has('login'),

@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch, onMounted } from 'vue';
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { useCartStore } from '../Stores/cart';
 import { useTheme } from '../composables/useTheme';
@@ -26,6 +26,50 @@ const props = defineProps({
 });
 
 const categories = computed(() => page.props.navCategories || []);
+const serviceCategories = computed(() => page.props.navServiceCategories || []);
+const blogCategories = computed(() => page.props.navBlogCategories || []);
+
+const activeDropdown = ref(null);
+const mobileSection = ref(null);
+const navContainerRef = ref(null);
+
+const openMenu = (name) => {
+    activeDropdown.value = name;
+};
+
+const toggleMenu = (name) => {
+    activeDropdown.value = activeDropdown.value === name ? null : name;
+};
+
+const closeMenus = () => {
+    activeDropdown.value = null;
+};
+
+const toggleMobileSection = (name) => {
+    mobileSection.value = mobileSection.value === name ? null : name;
+};
+
+const handleDocumentClick = (e) => {
+    if (navContainerRef.value && !navContainerRef.value.contains(e.target)) {
+        closeMenus();
+    }
+};
+
+const handleEscapeKey = (e) => {
+    if (e.key === 'Escape') {
+        closeMenus();
+    }
+};
+
+onMounted(() => {
+    document.addEventListener('click', handleDocumentClick);
+    document.addEventListener('keydown', handleEscapeKey);
+});
+
+onBeforeUnmount(() => {
+    document.removeEventListener('click', handleDocumentClick);
+    document.removeEventListener('keydown', handleEscapeKey);
+});
 
 const toggleMobileMenu = () => {
     isMobileMenuOpen.value = !isMobileMenuOpen.value;
@@ -52,8 +96,10 @@ const filterByCategory = (id) => {
     submitSearch();
 };
 
-// Sync search bar filters when URL / Page changes
+// Sync search bar filters and close open menus when URL / Page changes
 watch(() => page.url, (newUrl) => {
+    closeMenus();
+    isMobileMenuOpen.value = false;
     if (typeof window !== 'undefined') {
         const urlObj = new URL(newUrl, window.location.origin);
         searchQuery.value = urlObj.searchParams.get('search') || '';
@@ -181,15 +227,180 @@ const whatsapp = 'https://wa.me/254722964566';
             </div>
         </div>
 
-        <!-- Tier 3: Category nav -->
-        <div class="hidden md:block glass-nav border-b border-line">
-            <div class="max-w-7xl mx-auto px-6 h-11 flex items-center gap-1 text-sm font-semibold overflow-x-auto">
-                <Link :href="route('products.index')" class="flex items-center gap-2 px-3 py-2 rounded-lg text-ink hover:text-red hover:bg-surface-muted transition whitespace-nowrap">
-                    <i class="fas fa-th-large text-red"></i> All Products
-                </Link>
+        <!-- Tier 3: Category nav with dropdowns -->
+        <div ref="navContainerRef" class="hidden md:block glass-nav border-b border-line relative z-40">
+            <div class="max-w-7xl mx-auto px-6 h-11 flex items-center gap-1 text-sm font-semibold">
+                <!-- Products Dropdown -->
+                <div
+                    class="relative"
+                    @mouseenter="openMenu('products')"
+                    @mouseleave="closeMenus"
+                >
+                    <div class="flex items-center">
+                        <Link
+                            :href="route('products.index')"
+                            class="flex items-center gap-2 px-3 py-2 rounded-l-lg text-ink hover:text-red hover:bg-surface-muted transition whitespace-nowrap"
+                        >
+                            <i class="fas fa-th-large text-red"></i>
+                            Products
+                        </Link>
+                        <button
+                            v-if="categories.length > 0"
+                            type="button"
+                            @click.stop="toggleMenu('products')"
+                            :aria-expanded="activeDropdown === 'products'"
+                            aria-label="Toggle product categories"
+                            class="px-2 py-2 rounded-r-lg text-muted hover:text-red hover:bg-surface-muted transition"
+                        >
+                            <i class="fas fa-chevron-down text-[10px] transition-transform duration-200" :class="{ 'rotate-180 text-red': activeDropdown === 'products' }"></i>
+                        </button>
+                    </div>
+
+                    <div
+                        v-if="activeDropdown === 'products' && categories.length > 0"
+                        class="absolute left-0 top-full pt-1.5 z-50 w-64"
+                    >
+                        <div class="bg-surface border border-line rounded-2xl shadow-xl py-2 overflow-hidden">
+                            <Link
+                                :href="route('products.index')"
+                                @click="closeMenus"
+                                class="flex items-center justify-between px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-red hover:bg-surface-muted transition border-b border-line mb-1"
+                            >
+                                <span>All Products</span>
+                                <i class="fas fa-arrow-right text-[10px]"></i>
+                            </Link>
+                            <div class="max-h-72 overflow-y-auto py-0.5">
+                                <Link
+                                    v-for="cat in categories"
+                                    :key="cat.id"
+                                    :href="route('products.category', cat.slug)"
+                                    @click="closeMenus"
+                                    class="flex items-center justify-between px-4 py-2 text-sm text-ink hover:text-red hover:bg-surface-muted transition"
+                                >
+                                    <span class="truncate pr-2">{{ cat.name }}</span>
+                                    <span v-if="cat.active_products_count !== undefined" class="text-[11px] font-bold text-muted bg-surface-muted border border-line px-2 py-0.5 rounded-full">
+                                        {{ cat.active_products_count }}
+                                    </span>
+                                </Link>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <span class="mx-1 h-4 w-px bg-line"></span>
-                <Link :href="route('services.index')" class="px-3 py-2 rounded-lg text-muted hover:text-red hover:bg-surface-muted transition whitespace-nowrap">Services</Link>
-                <Link :href="route('blog.index')" class="px-3 py-2 rounded-lg text-muted hover:text-red hover:bg-surface-muted transition whitespace-nowrap">Blog</Link>
+
+                <!-- Services Dropdown -->
+                <div
+                    class="relative"
+                    @mouseenter="openMenu('services')"
+                    @mouseleave="closeMenus"
+                >
+                    <div class="flex items-center">
+                        <Link
+                            :href="route('services.index')"
+                            class="px-3 py-2 rounded-l-lg text-muted hover:text-red hover:bg-surface-muted transition whitespace-nowrap"
+                        >
+                            Services
+                        </Link>
+                        <button
+                            v-if="serviceCategories.length > 0"
+                            type="button"
+                            @click.stop="toggleMenu('services')"
+                            :aria-expanded="activeDropdown === 'services'"
+                            aria-label="Toggle service categories"
+                            class="px-2 py-2 rounded-r-lg text-muted hover:text-red hover:bg-surface-muted transition"
+                        >
+                            <i class="fas fa-chevron-down text-[10px] transition-transform duration-200" :class="{ 'rotate-180 text-red': activeDropdown === 'services' }"></i>
+                        </button>
+                    </div>
+
+                    <div
+                        v-if="activeDropdown === 'services' && serviceCategories.length > 0"
+                        class="absolute left-0 top-full pt-1.5 z-50 w-64"
+                    >
+                        <div class="bg-surface border border-line rounded-2xl shadow-xl py-2 overflow-hidden">
+                            <Link
+                                :href="route('services.index')"
+                                @click="closeMenus"
+                                class="flex items-center justify-between px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-red hover:bg-surface-muted transition border-b border-line mb-1"
+                            >
+                                <span>All Services</span>
+                                <i class="fas fa-arrow-right text-[10px]"></i>
+                            </Link>
+                            <div class="max-h-72 overflow-y-auto py-0.5">
+                                <Link
+                                    v-for="cat in serviceCategories"
+                                    :key="cat.id"
+                                    :href="route('services.index', { category: cat.id })"
+                                    @click="closeMenus"
+                                    class="flex items-center justify-between px-4 py-2 text-sm text-ink hover:text-red hover:bg-surface-muted transition"
+                                >
+                                    <span class="truncate pr-2">{{ cat.name }}</span>
+                                    <span v-if="cat.services_count !== undefined" class="text-[11px] font-bold text-muted bg-surface-muted border border-line px-2 py-0.5 rounded-full">
+                                        {{ cat.services_count }}
+                                    </span>
+                                </Link>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Blog Dropdown -->
+                <div
+                    class="relative"
+                    @mouseenter="openMenu('blog')"
+                    @mouseleave="closeMenus"
+                >
+                    <div class="flex items-center">
+                        <Link
+                            :href="route('blog.index')"
+                            class="px-3 py-2 rounded-l-lg text-muted hover:text-red hover:bg-surface-muted transition whitespace-nowrap"
+                        >
+                            Blog
+                        </Link>
+                        <button
+                            v-if="blogCategories.length > 0"
+                            type="button"
+                            @click.stop="toggleMenu('blog')"
+                            :aria-expanded="activeDropdown === 'blog'"
+                            aria-label="Toggle blog categories"
+                            class="px-2 py-2 rounded-r-lg text-muted hover:text-red hover:bg-surface-muted transition"
+                        >
+                            <i class="fas fa-chevron-down text-[10px] transition-transform duration-200" :class="{ 'rotate-180 text-red': activeDropdown === 'blog' }"></i>
+                        </button>
+                    </div>
+
+                    <div
+                        v-if="activeDropdown === 'blog' && blogCategories.length > 0"
+                        class="absolute left-0 top-full pt-1.5 z-50 w-60"
+                    >
+                        <div class="bg-surface border border-line rounded-2xl shadow-xl py-2 overflow-hidden">
+                            <Link
+                                :href="route('blog.index')"
+                                @click="closeMenus"
+                                class="flex items-center justify-between px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-red hover:bg-surface-muted transition border-b border-line mb-1"
+                            >
+                                <span>All Articles</span>
+                                <i class="fas fa-arrow-right text-[10px]"></i>
+                            </Link>
+                            <div class="max-h-72 overflow-y-auto py-0.5">
+                                <Link
+                                    v-for="cat in blogCategories"
+                                    :key="cat.id"
+                                    :href="route('blog.index', { category: cat.slug })"
+                                    @click="closeMenus"
+                                    class="flex items-center justify-between px-4 py-2 text-sm text-ink hover:text-red hover:bg-surface-muted transition"
+                                >
+                                    <span class="truncate pr-2">{{ cat.name }}</span>
+                                    <span v-if="cat.posts_count !== undefined" class="text-[11px] font-bold text-muted bg-surface-muted border border-line px-2 py-0.5 rounded-full">
+                                        {{ cat.posts_count }}
+                                    </span>
+                                </Link>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <Link :href="route('compare.index')" class="px-3 py-2 rounded-lg text-muted hover:text-red hover:bg-surface-muted transition whitespace-nowrap">Compare</Link>
                 <Link :href="route('quotes.create')" class="ml-auto px-4 py-2 rounded-lg text-red hover:bg-red/10 font-bold transition whitespace-nowrap">
                     Request a Quote <i class="fas fa-arrow-right ml-1 text-xs"></i>
@@ -198,7 +409,7 @@ const whatsapp = 'https://wa.me/254722964566';
         </div>
 
         <!-- Mobile drawer -->
-        <div v-if="isMobileMenuOpen" class="md:hidden bg-surface border-b border-line shadow-lg animate-in slide-in-from-top duration-300">
+        <div v-if="isMobileMenuOpen" class="md:hidden bg-surface border-b border-line shadow-lg animate-in slide-in-from-top duration-300 max-h-[82vh] overflow-y-auto">
             <div class="p-5 space-y-5">
                 <!-- Search -->
                 <div class="flex items-center bg-surface-muted border border-line rounded-full overflow-hidden">
@@ -214,21 +425,90 @@ const whatsapp = 'https://wa.me/254722964566';
                 </div>
 
                 <div class="flex flex-col gap-1 text-sm font-semibold">
-                    <Link :href="route('products.index')" class="py-2 text-ink hover:text-red transition">All Products</Link>
-                    <Link
-                        v-for="cat in categories"
-                        :key="cat.id"
-                        :href="route('products.category', cat.slug)"
-                        @click="isMobileMenuOpen = false"
-                        class="text-left py-2 text-muted hover:text-red transition"
-                    >
-                        {{ cat.name }}
-                    </Link>
-                    <Link :href="route('services.index')" class="py-2 text-ink hover:text-red transition">Services</Link>
-                    <Link :href="route('blog.index')" class="py-2 text-ink hover:text-red transition">Blog</Link>
-                    <Link :href="route('compare.index')" class="py-2 text-ink hover:text-red transition">Compare</Link>
-                    <Link v-if="page.props.auth?.user" :href="route('wishlist.index')" class="py-2 text-ink hover:text-red transition">Wishlist</Link>
-                    <Link :href="route('quotes.create')" class="py-2 text-red font-bold transition">Request a Quote</Link>
+                    <!-- Mobile Products Accordion -->
+                    <div class="border-b border-line/60 pb-1">
+                        <div class="flex items-center justify-between">
+                            <Link :href="route('products.index')" @click="isMobileMenuOpen = false" class="py-2 text-ink hover:text-red transition">All Products</Link>
+                            <button
+                                v-if="categories.length > 0"
+                                type="button"
+                                @click="toggleMobileSection('products')"
+                                class="p-2 text-muted hover:text-red transition"
+                            >
+                                <i class="fas fa-chevron-down text-xs transition-transform" :class="{ 'rotate-180 text-red': mobileSection === 'products' }"></i>
+                            </button>
+                        </div>
+                        <div v-if="mobileSection === 'products'" class="pl-3 pb-2 space-y-1">
+                            <Link
+                                v-for="cat in categories"
+                                :key="cat.id"
+                                :href="route('products.category', cat.slug)"
+                                @click="isMobileMenuOpen = false"
+                                class="flex items-center justify-between py-1.5 text-muted hover:text-red transition"
+                            >
+                                <span>{{ cat.name }}</span>
+                                <span v-if="cat.active_products_count !== undefined" class="text-[11px]">({{ cat.active_products_count }})</span>
+                            </Link>
+                        </div>
+                    </div>
+
+                    <!-- Mobile Services Accordion -->
+                    <div class="border-b border-line/60 pb-1">
+                        <div class="flex items-center justify-between">
+                            <Link :href="route('services.index')" @click="isMobileMenuOpen = false" class="py-2 text-ink hover:text-red transition">Services</Link>
+                            <button
+                                v-if="serviceCategories.length > 0"
+                                type="button"
+                                @click="toggleMobileSection('services')"
+                                class="p-2 text-muted hover:text-red transition"
+                            >
+                                <i class="fas fa-chevron-down text-xs transition-transform" :class="{ 'rotate-180 text-red': mobileSection === 'services' }"></i>
+                            </button>
+                        </div>
+                        <div v-if="mobileSection === 'services'" class="pl-3 pb-2 space-y-1">
+                            <Link
+                                v-for="cat in serviceCategories"
+                                :key="cat.id"
+                                :href="route('services.index', { category: cat.id })"
+                                @click="isMobileMenuOpen = false"
+                                class="flex items-center justify-between py-1.5 text-muted hover:text-red transition"
+                            >
+                                <span>{{ cat.name }}</span>
+                                <span v-if="cat.services_count !== undefined" class="text-[11px]">({{ cat.services_count }})</span>
+                            </Link>
+                        </div>
+                    </div>
+
+                    <!-- Mobile Blog Accordion -->
+                    <div class="border-b border-line/60 pb-1">
+                        <div class="flex items-center justify-between">
+                            <Link :href="route('blog.index')" @click="isMobileMenuOpen = false" class="py-2 text-ink hover:text-red transition">Blog</Link>
+                            <button
+                                v-if="blogCategories.length > 0"
+                                type="button"
+                                @click="toggleMobileSection('blog')"
+                                class="p-2 text-muted hover:text-red transition"
+                            >
+                                <i class="fas fa-chevron-down text-xs transition-transform" :class="{ 'rotate-180 text-red': mobileSection === 'blog' }"></i>
+                            </button>
+                        </div>
+                        <div v-if="mobileSection === 'blog'" class="pl-3 pb-2 space-y-1">
+                            <Link
+                                v-for="cat in blogCategories"
+                                :key="cat.id"
+                                :href="route('blog.index', { category: cat.slug })"
+                                @click="isMobileMenuOpen = false"
+                                class="flex items-center justify-between py-1.5 text-muted hover:text-red transition"
+                            >
+                                <span>{{ cat.name }}</span>
+                                <span v-if="cat.posts_count !== undefined" class="text-[11px]">({{ cat.posts_count }})</span>
+                            </Link>
+                        </div>
+                    </div>
+
+                    <Link :href="route('compare.index')" @click="isMobileMenuOpen = false" class="py-2 text-ink hover:text-red transition">Compare</Link>
+                    <Link v-if="page.props.auth?.user" :href="route('wishlist.index')" @click="isMobileMenuOpen = false" class="py-2 text-ink hover:text-red transition">Wishlist</Link>
+                    <Link :href="route('quotes.create')" @click="isMobileMenuOpen = false" class="py-2 text-red font-bold transition">Request a Quote</Link>
                     <button @click="toggleTheme" class="flex items-center gap-3 py-2 text-ink hover:text-red transition text-left">
                         <i class="fas" :class="isDark ? 'fa-sun' : 'fa-moon'"></i>
                         {{ isDark ? 'Light mode' : 'Dark mode' }}
