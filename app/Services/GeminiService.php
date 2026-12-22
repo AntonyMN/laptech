@@ -179,13 +179,14 @@ class GeminiService
             ]);
         }
 
-        // Preserve user-configured primary and fallback first, then reliable low-latency Lite fallbacks.
+        // Preserve user-configured primary and fallback first, then fast verified fallbacks.
         $modelsToTry = array_values(array_unique(array_filter([
             $this->model,
             $this->fallbackModel,
             'gemini-3.5-flash-lite',
-            'gemini-3.1-flash-lite',
-            'gemini-flash-lite-latest',
+            'gemini-3.1-flash-lite-preview',
+            'gemini-3.6-flash',
+            'gemini-4-helium',
         ])));
 
         $errors = [];
@@ -193,7 +194,14 @@ class GeminiService
         foreach ($modelsToTry as $index => $targetModel) {
             try {
                 $url = "https://generativelanguage.googleapis.com/v1beta/models/{$targetModel}:generateContent?key={$this->apiKey}";
-                $response = Http::timeout(25)->post($url, $payload);
+                $response = Http::timeout(20)->post($url, $payload);
+
+                // If a model rejects responseSchema (400), retry once without schema constraint.
+                if ($response->status() === 400 && ! empty($payload['generationConfig']['responseSchema'])) {
+                    $retryPayload = $payload;
+                    unset($retryPayload['generationConfig']['responseSchema']);
+                    $response = Http::timeout(20)->post($url, $retryPayload);
+                }
 
                 if ($response->successful()) {
                     $json = $response->json();
@@ -867,6 +875,19 @@ Formatting Rules:
                     'parts' => [['text' => implode("\n\n", $userParts)]],
                 ],
             ],
+            'generationConfig' => [
+                'responseSchema' => [
+                    'type' => 'OBJECT',
+                    'properties' => [
+                        'title' => ['type' => 'STRING'],
+                        'slug' => ['type' => 'STRING'],
+                        'excerpt' => ['type' => 'STRING'],
+                        'content' => ['type' => 'STRING'],
+                        'image_query' => ['type' => 'STRING'],
+                    ],
+                    'required' => ['title', 'slug', 'excerpt', 'content', 'image_query'],
+                ],
+            ],
         ];
 
         $response = $this->callWithFallback($payload, true);
@@ -876,6 +897,25 @@ Formatting Rules:
 
         $text = $this->extractCandidateText($response);
         $decoded = $this->decodeJson($text ?: '{}');
+
+        // If the primary model still returned malformed JSON despite schema mode, try the fallback model once without schema lock.
+        if (empty($decoded['content']) && ! empty($this->fallbackModel) && $this->fallbackModel !== $this->model) {
+            $retryPayload = $payload;
+            unset($retryPayload['generationConfig']['responseSchema']);
+            $savedPrimary = $this->model;
+            $this->model = $this->fallbackModel;
+            $retryResp = $this->callWithFallback($retryPayload, true);
+            $this->model = $savedPrimary;
+
+            if ($retryResp) {
+                $retryText = $this->extractCandidateText($retryResp);
+                $retryDecoded = $this->decodeJson($retryText ?: '{}');
+                if (! empty($retryDecoded['content'])) {
+                    $decoded = $retryDecoded;
+                    $text = $retryText;
+                }
+            }
+        }
 
         if (empty($decoded['content'])) {
             $this->lastError = 'Gemini returned an incomplete or non-JSON article payload.';
@@ -921,6 +961,8 @@ Formatting Rules:
             $clean = trim($clean);
         }
 
+        $clean = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', ' ', $clean) ?? $clean;
+
         $decoded = json_decode($clean, true, 512, JSON_INVALID_UTF8_IGNORE);
         if (is_array($decoded)) {
             return $decoded;
@@ -934,6 +976,32 @@ Formatting Rules:
             $decoded = json_decode($slice, true, 512, JSON_INVALID_UTF8_IGNORE);
             if (is_array($decoded)) {
                 return $decoded;
+            }
+
+            // Repair dropped closing quote on JSON keys (e.g. "image_query: "...)
+            $repaired = preg_replace(
+                '/([\{\,]\s*"(?:title|slug|excerpt|content|image_query|description|specifications|products|items))\s*:/',
+                '$1":',
+                $slice
+            ) ?? $slice;
+            $decoded = json_decode($repaired, true, 512, JSON_INVALID_UTF8_IGNORE);
+            if (is_array($decoded)) {
+                return $decoded;
+            }
+
+            // Last-resort structured field recovery for malformed HTML quotes inside article JSON
+            if (preg_match('/"content"\s*:\s*"(.*?)"\s*(?:,\s*"?image_query"?\s*:|\})/s', $slice, $contentMatch)) {
+                $recovered = [
+                    'content' => stripcslashes($contentMatch[1]),
+                ];
+                foreach (['title', 'slug', 'excerpt', 'image_query'] as $key) {
+                    if (preg_match('/"' . $key . '"?\s*:\s*"((?:[^"\\\\]|\\\\.)*)"/s', $slice, $m)) {
+                        $recovered[$key] = stripcslashes($m[1]);
+                    }
+                }
+                if (trim($recovered['content']) !== '') {
+                    return $recovered;
+                }
             }
         }
 

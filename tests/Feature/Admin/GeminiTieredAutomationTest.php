@@ -868,4 +868,40 @@ XML;
         $res->assertStatus(422);
         $this->assertStringContainsString('HTTP 429', (string) $res->json('message'));
     }
+
+    public function test_regenerate_recovers_from_dropped_json_key_quote(): void
+    {
+        $cat = BlogCategory::create(['name' => 'Infrastructure', 'slug' => 'infrastructure']);
+        $post = BlogPost::create([
+            'blog_category_id' => $cat->id,
+            'title' => 'The Future of Enterprise Infrastructure in Kenya',
+            'slug' => 'enterprise-infra-kenya-json-repair',
+            'excerpt' => 'Original excerpt.',
+            'content' => '<p>Old copy.</p>',
+            'is_published' => true,
+        ]);
+
+        // Exact malformed key pattern observed in live Gemini response: `"image_query: "`
+        $malformedPayload = "{\n"
+            . '  "title": "Scaling Kenyan Infrastructure for 2027",' . "\n"
+            . '  "slug": "scaling-kenyan-infrastructure-2027",' . "\n"
+            . '  "excerpt": "Practical infrastructure resilience for SMEs.",' . "\n"
+            . '  "content": "<h2>Resilient Networking</h2><p>Fiber and LTE failover keep Nairobi teams online.</p>",' . "\n"
+            . '  "image_query: "modern enterprise data center servers Nairobi"' . "\n"
+            . '}';
+
+        Http::fake([
+            'generativelanguage.googleapis.com/*' => Http::response([
+                'candidates' => [[
+                    'content' => [
+                        'parts' => [['text' => $malformedPayload]],
+                    ],
+                ]],
+            ], 200),
+        ]);
+
+        $res = $this->actingAs($this->admin)->postJson(route('admin.blog-posts.regenerate-content', $post->id));
+        $res->assertOk()->assertJsonPath('post.title', 'Scaling Kenyan Infrastructure for 2027');
+        $this->assertStringContainsString('<h2>Resilient Networking</h2>', $post->fresh()->content);
+    }
 }
