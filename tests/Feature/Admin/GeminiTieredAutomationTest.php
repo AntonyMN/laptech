@@ -904,4 +904,37 @@ XML;
         $res->assertOk()->assertJsonPath('post.title', 'Scaling Kenyan Infrastructure for 2027');
         $this->assertStringContainsString('<h2>Resilient Networking</h2>', $post->fresh()->content);
     }
+
+    public function test_unsplash_search_requests_landscape_orientation_and_settings_survive_cache_failure(): void
+    {
+        Setting::set('unsplash_access_key', 'demo-unsplash-key');
+
+        $capturedOrientation = null;
+        Http::fake([
+            'api.unsplash.com/search/photos*' => function ($request) use (&$capturedOrientation) {
+                parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+                $capturedOrientation = $query['orientation'] ?? null;
+
+                return Http::response([
+                    'results' => [[
+                        'id' => 'land1',
+                        'urls' => ['small' => 'https://cdn.example.test/land.jpg', 'regular' => 'https://cdn.example.test/land.jpg'],
+                        'alt_description' => 'Wide office desk',
+                        'user' => ['name' => 'Unsplash'],
+                    ]],
+                ], 200);
+            },
+        ]);
+
+        $results = app(\App\Services\FreeImageService::class)->search('nairobi workspace');
+        $this->assertCount(1, $results);
+        $this->assertSame('landscape', $capturedOrientation);
+
+        // Simulate cache backend failure when reading settings (matches cron permission error scenario)
+        \Illuminate\Support\Facades\Cache::shouldReceive('remember')
+            ->once()
+            ->andThrow(new \RuntimeException('Failed to open stream: Permission denied'));
+
+        $this->assertSame('demo-unsplash-key', Setting::get('unsplash_access_key'));
+    }
 }

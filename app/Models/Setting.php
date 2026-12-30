@@ -24,14 +24,20 @@ class Setting extends Model
      */
     public static function get(string $key, mixed $default = null): mixed
     {
-        return Cache::remember(self::CACHE_PREFIX . $key, self::CACHE_TTL, function () use ($key, $default) {
+        $resolver = function () use ($key, $default) {
             $setting = static::where('key', $key)->first();
             if (! $setting) {
                 return $default;
             }
 
             return static::castValue($setting->value, $setting->type);
-        });
+        };
+
+        try {
+            return Cache::remember(self::CACHE_PREFIX . $key, self::CACHE_TTL, $resolver);
+        } catch (\Throwable) {
+            return $resolver();
+        }
     }
 
     /**
@@ -51,8 +57,12 @@ class Setting extends Model
             ]
         );
 
-        Cache::forget(self::CACHE_PREFIX . $key);
-        Cache::forget(self::CACHE_PREFIX . 'public_props');
+        try {
+            Cache::forget(self::CACHE_PREFIX . $key);
+            Cache::forget(self::CACHE_PREFIX . 'public_props');
+        } catch (\Throwable) {
+            // Ignore transient cache backend permission/write issues; DB remains authoritative.
+        }
 
         return $setting;
     }
@@ -80,12 +90,16 @@ class Setting extends Model
      */
     public static function getPublicSettings(): array
     {
-        return Cache::remember(self::CACHE_PREFIX . 'public_props', self::CACHE_TTL, function () {
-            return [
-                'currency' => static::get('currency', 'KES'),
-                'logo_url' => static::get('logo_url', '/images/logo.png'),
-            ];
-        });
+        $resolver = fn () => [
+            'currency' => static::get('currency', 'KES'),
+            'logo_url' => static::get('logo_url', '/images/logo.png'),
+        ];
+
+        try {
+            return Cache::remember(self::CACHE_PREFIX . 'public_props', self::CACHE_TTL, $resolver);
+        } catch (\Throwable) {
+            return $resolver();
+        }
     }
 
     /**

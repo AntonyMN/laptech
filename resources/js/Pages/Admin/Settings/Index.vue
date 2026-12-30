@@ -791,7 +791,7 @@ const saveSettings = () => {
                     <div class="space-y-1.5">
                         <label class="text-xs font-bold uppercase tracking-widest text-white/40">Default Blog Category</label>
                         <select v-model="form.blog_auto_category_id" class="w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-3 text-sm text-white focus:border-red focus:ring-0">
-                            <option value="" class="bg-charcoal">First available category</option>
+                            <option value="" class="bg-charcoal">Auto-select best matching category</option>
                             <option v-for="c in blogCategories" :key="c.id" :value="c.id" class="bg-charcoal">{{ c.name }}</option>
                         </select>
                     </div>

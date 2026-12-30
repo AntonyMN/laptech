@@ -23,8 +23,10 @@ class OrdersRepository {
       final listData = response.data['data'] as List? ?? [];
       final orders = listData.map((json) => OrderModel.fromJson(json)).toList();
 
-      // Cache to SQLite
-      await _db.cacheOrders(orders);
+      // Isolate SQLite caching from live API return
+      try {
+        await _db.cacheOrders(orders);
+      } catch (_) {}
 
       return orders;
     } catch (_) {

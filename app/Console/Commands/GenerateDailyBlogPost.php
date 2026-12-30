@@ -67,6 +67,7 @@ class GenerateDailyBlogPost extends Command
         $targetMarket = Setting::get('blog_auto_target_market', 'SMEs & Startups');
         $location = Setting::get('blog_auto_location', 'Nairobi, Kenya');
         $expertise = Setting::get('blog_auto_expertise', 'intermediate');
+        $availableCategories = BlogCategory::orderBy('name')->pluck('name', 'slug')->all();
 
         $generated = $gemini->generateStructuredBlogPost([
             'topic' => $rssItem['title'] ?? '',
@@ -80,6 +81,7 @@ class GenerateDailyBlogPost extends Command
             'expertise' => $expertise,
             'rss_item' => $rssItem,
             'existing_titles' => $existingTitles,
+            'categories' => $availableCategories,
             'use_rss' => ! $isPro,
             'date' => $nairobiNow,
         ]);
@@ -89,14 +91,17 @@ class GenerateDailyBlogPost extends Command
             return self::FAILURE;
         }
 
-        // Resolve category
+        // Resolve category: explicit setting wins, else AI-matched category slug, else first available
         $categoryId = Setting::get('blog_auto_category_id');
         if (! $categoryId || ! BlogCategory::where('id', $categoryId)->exists()) {
-            $categoryId = BlogCategory::first()?->id;
+            $matchedCategory = ! empty($generated['category_slug'])
+                ? BlogCategory::where('slug', $generated['category_slug'])->first()
+                : null;
+            $categoryId = $matchedCategory?->id ?: BlogCategory::first()?->id;
             if (! $categoryId) {
                 $defaultCat = BlogCategory::create([
-                    'name' => 'Tech Insights',
-                    'slug' => 'tech-insights',
+                    'name' => 'Hardware Buying Guides',
+                    'slug' => 'hardware-buying-guides',
                 ]);
                 $categoryId = $defaultCat->id;
             }

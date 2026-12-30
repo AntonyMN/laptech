@@ -17,8 +17,10 @@ class ServicesRepository {
       final listData = response.data['services'] as List? ?? [];
       final services = listData.map((json) => ServiceModel.fromJson(json)).toList();
 
-      // Cache to SQLite
-      await _db.cacheServices(services);
+      // Isolate SQLite caching from live API return
+      try {
+        await _db.cacheServices(services);
+      } catch (_) {}
 
       return services;
     } catch (_) {

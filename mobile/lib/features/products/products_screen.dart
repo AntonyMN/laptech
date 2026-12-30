@@ -280,6 +280,35 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
             ),
           ),
 
+          // Error notice if API fetch failed and cache is empty
+          if (state.errorMessage != null)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: AppColors.danger.withAlpha(30),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.danger.withAlpha(90)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.error_outline, color: AppColors.danger, size: 18),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      state.errorMessage!,
+                      style: const TextStyle(color: Colors.white, fontSize: 12),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => ref.read(productsControllerProvider.notifier).fetchProducts(),
+                    child: const Text('Retry', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                  ),
+                ],
+              ),
+            ),
+
           // Product List
           Expanded(
             child: RefreshIndicator(

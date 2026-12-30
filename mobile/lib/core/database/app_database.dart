@@ -42,10 +42,31 @@ class AppDatabase {
 
     return await openDatabase(
       dbPath,
-      version: 2,
+      version: 3,
       onCreate: (db, version) async {
+        await _ensureTablesExist(db);
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        await _ensureTablesExist(db);
+        if (oldVersion < 3) {
+          await _ensureColumn(db, 'cached_products', 'is_out_of_market', 'INTEGER DEFAULT 0');
+          await _ensureColumn(db, 'cached_products', 'out_of_market_at', 'TEXT');
+        }
+      },
+    );
+  }
+
+  Future<void> _ensureColumn(Database db, String table, String column, String definition) async {
+    final cols = await db.rawQuery('PRAGMA table_info($table)');
+    final exists = cols.any((row) => row['name'] == column);
+    if (!exists) {
+      await db.execute('ALTER TABLE $table ADD COLUMN $column $definition');
+    }
+  }
+
+  Future<void> _ensureTablesExist(Database db) async {
         await db.execute('''
-          CREATE TABLE cached_products (
+          CREATE TABLE IF NOT EXISTS cached_products (
             id INTEGER PRIMARY KEY,
             category_id INTEGER,
             name TEXT,
@@ -67,7 +88,7 @@ class AppDatabase {
         ''');
 
         await db.execute('''
-          CREATE TABLE cached_orders (
+          CREATE TABLE IF NOT EXISTS cached_orders (
             id INTEGER PRIMARY KEY,
             user_id INTEGER,
             total REAL,
@@ -82,7 +103,7 @@ class AppDatabase {
         ''');
 
         await db.execute('''
-          CREATE TABLE cached_services (
+          CREATE TABLE IF NOT EXISTS cached_services (
             id INTEGER PRIMARY KEY,
             name TEXT,
             slug TEXT,
@@ -98,7 +119,7 @@ class AppDatabase {
         ''');
 
         await db.execute('''
-          CREATE TABLE cached_dashboard (
+          CREATE TABLE IF NOT EXISTS cached_dashboard (
             id INTEGER PRIMARY KEY,
             stats_json TEXT,
             alerts_json TEXT,
@@ -109,7 +130,7 @@ class AppDatabase {
         ''');
 
         await db.execute('''
-          CREATE TABLE cached_categories (
+          CREATE TABLE IF NOT EXISTS cached_categories (
             id INTEGER PRIMARY KEY,
             name TEXT,
             slug TEXT,
@@ -117,8 +138,6 @@ class AppDatabase {
             active_products_count INTEGER
           )
         ''');
-      },
-    );
   }
 
   // ---- Products Caching ----

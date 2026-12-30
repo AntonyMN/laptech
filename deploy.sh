@@ -80,6 +80,7 @@ $SSH_WRAP "$SERVER_USER@$SERVER_HOST" 'bash -s' <<'EOF'
     composer install --no-dev --optimize-autoloader --ignore-platform-reqs --no-interaction
     php artisan migrate --force
     php artisan db:seed --class=RolesAndPermissionsSeeder --force
+    php artisan db:seed --class=BlogCategoriesSeeder --force
     php artisan storage:link || true
 
     # Removed app:sync-catalog one-time deployment helper to prevent automatic archiving.

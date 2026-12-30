@@ -17,37 +17,67 @@ class ProductsRepository {
     bool? lowStock,
   }) async {
     try {
-      final queryParams = <String, dynamic>{
-        'per_page': 50,
+      final baseParams = <String, dynamic>{
+        'per_page': 100,
       };
       if (search != null && search.trim().isNotEmpty) {
-        queryParams['search'] = search.trim();
+        baseParams['search'] = search.trim();
       }
       if (categoryId != null && categoryId > 0) {
-        queryParams['category_id'] = categoryId;
+        baseParams['category_id'] = categoryId;
       }
       if (archiveFilter != null && archiveFilter.isNotEmpty) {
-        queryParams['archive_filter'] = archiveFilter;
+        baseParams['archive_filter'] = archiveFilter;
       }
       if (lowStock == true) {
-        queryParams['low_stock'] = 1;
+        baseParams['low_stock'] = 1;
       }
 
-      final response = await _api.get(ApiEndpoints.products, queryParameters: queryParams);
-      final listData = response.data['data'] as List? ?? [];
-      final products = listData.map((json) => ProductModel.fromJson(json)).toList();
+      final allProducts = <ProductModel>[];
+      int page = 1;
+      int lastPage = 1;
 
-      // Cache to SQLite
-      await _db.cacheProducts(products);
+      do {
+        final response = await _api.get(
+          ApiEndpoints.products,
+          queryParameters: {...baseParams, 'page': page},
+        );
 
-      return products;
-    } catch (_) {
-      // Offline fallback from SQLite
-      return await _db.getCachedProducts(
-        search: search,
-        categoryId: categoryId,
-        archiveFilter: archiveFilter,
-      );
+        final payload = response.data;
+        final listData = payload is Map ? (payload['data'] as List? ?? []) : (payload is List ? payload : <dynamic>[]);
+        for (final item in listData) {
+          if (item is Map<String, dynamic>) {
+            allProducts.add(ProductModel.fromJson(item));
+          } else if (item is Map) {
+            allProducts.add(ProductModel.fromJson(Map<String, dynamic>.from(item)));
+          }
+        }
+
+        lastPage = payload is Map && payload['last_page'] != null
+            ? int.tryParse(payload['last_page'].toString()) ?? 1
+            : 1;
+        page++;
+      } while (page <= lastPage && page <= 10);
+
+      // Isolate SQLite caching so any local DB edge case never drops live API results
+      try {
+        await _db.cacheProducts(allProducts);
+      } catch (_) {}
+
+      return allProducts;
+    } catch (e) {
+      // Offline fallback from SQLite when available
+      try {
+        final cached = await _db.getCachedProducts(
+          search: search,
+          categoryId: categoryId,
+          archiveFilter: archiveFilter,
+        );
+        if (cached.isNotEmpty) {
+          return cached;
+        }
+      } catch (_) {}
+      rethrow;
     }
   }
 

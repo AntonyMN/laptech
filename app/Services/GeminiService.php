@@ -775,6 +775,7 @@ Additional Guidance: " . ($userGuidance ?: 'Improve clarity, highlight durabilit
         $expertise = $options['expertise'] ?? 'intermediate';
         $rssItem = $options['rss_item'] ?? null;
         $existingTitles = $options['existing_titles'] ?? [];
+        $availableCategories = is_array($options['categories'] ?? null) ? $options['categories'] : [];
 
         $wordTarget = match ($length) {
             'short' => '450 to 650 words',
@@ -832,6 +833,14 @@ Additional Guidance: " . ($userGuidance ?: 'Improve clarity, highlight durabilit
             ? 'Avoid repeating these existing article titles: ' . implode(' | ', array_slice($existingTitles, 0, 15))
             : '';
 
+        $categoryHint = '';
+        if (! empty($availableCategories)) {
+            $pairs = collect($availableCategories)
+                ->map(fn ($name, $slug) => "{$slug} ({$name})")
+                ->implode(', ');
+            $categoryHint = "\n- 'category_slug' MUST be one of these existing blog category slugs matching the article's core topic: {$pairs}.";
+        }
+
         $calendarContext = $this->calendar->forDate($options['date'] ?? null, 3);
         $calendarPrompt = $calendarContext['prompt_context'];
 
@@ -850,10 +859,10 @@ Date, Kenya & Global Observance Context:
 {$calendarPrompt}
 
 Formatting Rules:
-- Return strict JSON with keys: title, slug, excerpt, content, image_query.
+- Return strict JSON with keys: title, slug, excerpt, content, image_query, category_slug.
 - 'content' MUST be clean semantic HTML using only <h2>, <h3>, <p>, <ul>, <li>, <strong>, and <blockquote> (NO <html>, <head>, <body>, or <h1> tags, since the page template already renders <h1> from title).
 - 'excerpt' should be a punchy 1-2 sentence summary under 160 characters.
-- 'image_query' should be 3-6 visual English keywords suitable for finding or generating a crisp header photo (e.g. 'modern enterprise data center server room').";
+- 'image_query' should be 3-6 visual English keywords suitable for finding or generating a crisp landscape header photo (e.g. 'modern enterprise data center server room').{$categoryHint}";
 
         $userParts = [];
         $userParts[] = "Topic / Angle: {$topic}";
@@ -884,6 +893,7 @@ Formatting Rules:
                         'excerpt' => ['type' => 'STRING'],
                         'content' => ['type' => 'STRING'],
                         'image_query' => ['type' => 'STRING'],
+                        'category_slug' => ['type' => 'STRING'],
                     ],
                     'required' => ['title', 'slug', 'excerpt', 'content', 'image_query'],
                 ],
@@ -934,6 +944,7 @@ Formatting Rules:
             'excerpt' => Str::limit(trim(strip_tags((string) ($decoded['excerpt'] ?? ''))), 160, ''),
             'content' => (string) $decoded['content'],
             'image_query' => trim((string) ($decoded['image_query'] ?? $finalTitle)),
+            'category_slug' => Str::slug((string) ($decoded['category_slug'] ?? '')),
             'source_url' => $sourceUrl,
             'tier' => $this->tier,
             'calendar_date' => $calendarContext['date'],

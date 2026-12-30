@@ -57,7 +57,7 @@ class FreeImageService
     /**
      * Search Unsplash Photos API.
      */
-    protected function searchUnsplash(string $query, string $accessKey, int $limit, int $page = 1): array
+    protected function searchUnsplash(string $query, string $accessKey, int $limit, int $page = 1, string $orientation = 'landscape'): array
     {
         try {
             $resp = Http::timeout(10)
@@ -69,6 +69,7 @@ class FreeImageService
                     'query' => $query,
                     'per_page' => max(1, min($limit, 12)),
                     'page' => max(1, $page),
+                    'orientation' => $orientation,
                 ]);
 
             if (! $resp->successful()) {
@@ -124,7 +125,12 @@ class FreeImageService
             }
 
             $pages = $resp->json('query.pages', []);
-            $items = [];
+            if (! is_array($pages)) {
+                return [];
+            }
+
+            $landscape = [];
+            $fallback = [];
 
             foreach ($pages as $page) {
                 $info = $page['imageinfo'][0] ?? null;
@@ -143,7 +149,7 @@ class FreeImageService
                 }
 
                 $title = preg_replace('/^File:|\.[a-z0-9]+$/i', '', (string) ($page['title'] ?? $query));
-                $items[] = [
+                $entry = [
                     'id' => (string) ($page['pageid'] ?? Str::random(8)),
                     'thumb' => $url,
                     'url' => $url,
@@ -152,12 +158,16 @@ class FreeImageService
                     'source' => 'wikimedia',
                 ];
 
-                if (count($items) >= $limit) {
-                    break;
+                $w = (int) ($info['width'] ?? 0);
+                $h = (int) ($info['height'] ?? 0);
+                if ($w > 0 && $w >= $h) {
+                    $landscape[] = $entry;
+                } else {
+                    $fallback[] = $entry;
                 }
             }
 
-            return $items;
+            return array_slice(array_merge($landscape, $fallback), 0, $limit);
         } catch (\Throwable $e) {
             Log::warning('Wikimedia image search exception: ' . $e->getMessage());
             return [];
